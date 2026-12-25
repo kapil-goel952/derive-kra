@@ -44,10 +44,11 @@ npm run dev
 npm run typecheck
 npm run lint
 npm run world:test
+npm run driving:test
 npm run build
 ```
 
-`world:test` checks deterministic seed reproduction, all four biome regions, the 20-piece starter library, spline seam continuity and bounded chunk streaming.
+`world:test` checks deterministic seed reproduction, all four biome regions, the 20-piece starter library, spline seam continuity and bounded chunk streaming. `driving:test` checks continuous steering, the absence of automatic road-following and off-road failure.
 
 ## Architecture
 
