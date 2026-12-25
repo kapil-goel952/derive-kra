@@ -15,6 +15,8 @@ export interface CarState {
 
 export interface DrivingInput {
     steer: -1 | 0 | 1;
+    throttle: boolean;
+    brake: boolean;
 }
 
 export type RoadCondition = 'asphalt' | 'shoulder' | 'outside';
@@ -42,6 +44,10 @@ const HEADING_RECOVERY_RATE = 2.5;
 const SAFE_FOOTPRINT_LIMIT = 0.86;
 const HARD_FOOTPRINT_LIMIT = 1.14;
 const RECOVERY_GRACE_SECONDS = 0.62;
+const MAX_SPEED_MPH = 145;
+const ENGINE_ACCELERATION = 28;
+const SERVICE_BRAKING = 72;
+const COAST_DECELERATION = 5.5;
 
 export function normalizeAngle(angle: number): number {
     return Math.atan2(Math.sin(angle), Math.cos(angle));
@@ -56,7 +62,7 @@ export function createCarState(
         x: initialX,
         z: initialZ,
         distance: 0,
-        speedMph: 105,
+        speedMph: 0,
         lateralPosition: 0,
         worldHeading: initialRoadHeading,
         headingAngle: 0,
@@ -80,7 +86,10 @@ export function updateCarPhysics(
 ): void {
     const dt = Math.max(0, Math.min(deltaTime, 0.05));
     const grip = SURFACE_GRIP[surface];
-    const speedFactor = Math.max(0.65, Math.min(1.35, Math.sqrt(car.speedMph / 105)));
+    const speedFactor = Math.max(0.25, Math.min(1.35, Math.sqrt(Math.max(car.speedMph, 1) / 105)));
+
+    const speedChange = input.brake ? -SERVICE_BRAKING * dt : input.throttle ? ENGINE_ACCELERATION * dt : -COAST_DECELERATION * dt;
+    car.speedMph = Math.max(0, Math.min(MAX_SPEED_MPH, car.speedMph + speedChange));
 
     const steeringTarget = input.steer * MAX_STEERING_ANGLE;
     const steeringResponse = input.steer === 0 ? STEERING_RETURN : STEERING_RESPONSE;
@@ -141,12 +150,3 @@ export function evaluateRoadBoundary(
     };
 }
 
-export function accelerateTowards(
-    car: CarState,
-    targetSpeedMph: number,
-    deltaTime: number
-): void {
-    const dt = Math.max(0, Math.min(deltaTime, 0.05));
-    const acceleration = car.speedMph < targetSpeedMph ? 3.2 : 0.8;
-    car.speedMph += (targetSpeedMph - car.speedMph) * Math.min(1, acceleration * dt);
-}
