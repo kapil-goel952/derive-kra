@@ -116,6 +116,37 @@ function createSegment(y: number, startOffset: number): TrackSegment {
     };
 }
 
+function createPrecedingSegment(y: number, endOffset: number): TrackSegment {
+    const difficulty = Math.min(5, elapsed / 24);
+    const candidates = SEGMENT_TEMPLATES.filter((template) => {
+        const startOffset = endOffset - template.delta;
+        return startOffset >= -0.34 && startOffset <= 0.34 &&
+            !(template.kind === lastKind && template.kind !== 'straight');
+    });
+    const totalWeight = candidates.reduce((sum, template) => sum + template.baseWeight, 0);
+    let roll = Math.random() * totalWeight;
+    let selected = candidates[0] ?? SEGMENT_TEMPLATES[0];
+
+    for (const template of candidates) {
+        roll -= template.baseWeight * (1 + difficulty * 0.04);
+        if (roll <= 0) {
+            selected = template;
+            break;
+        }
+    }
+
+    const startOffset = endOffset - selected.delta;
+    lastKind = selected.kind;
+
+    return {
+        y,
+        startOffset,
+        endOffset,
+        template: selected,
+        seed: nextSeed++
+    };
+}
+
 function initializeTrack(): void {
     segments.length = 0;
     let offset = 0;
@@ -128,18 +159,23 @@ function initializeTrack(): void {
 }
 
 function recycleSegments(): void {
-    let frontMostY = Math.min(...segments.map((segment) => segment.y));
-
     for (const segment of segments) {
         if (segment.y <= height) continue;
 
-        const replacement = createSegment(frontMostY - segmentHeight, segment.endOffset);
+        let frontMost = segments[0];
+        for (const candidate of segments) {
+            if (candidate.y < frontMost.y) frontMost = candidate;
+        }
+
+        const replacement = createPrecedingSegment(
+            frontMost.y - segmentHeight,
+            frontMost.startOffset
+        );
         segment.y = replacement.y;
         segment.startOffset = replacement.startOffset;
         segment.endOffset = replacement.endOffset;
         segment.template = replacement.template;
         segment.seed = replacement.seed;
-        frontMostY = replacement.y;
     }
 }
 
@@ -248,8 +284,7 @@ function drawHud(speed: number): void {
 function render(speed: number): void {
     drawBackground();
 
-    const ordered = [...segments].sort((a, b) => a.y - b.y);
-    for (const segment of ordered) drawSegment(segment);
+    for (const segment of segments) drawSegment(segment);
 
     drawHud(speed);
 }
