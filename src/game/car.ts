@@ -167,7 +167,7 @@ export function drawPlayerCar(
 
     context.save();
     context.translate(centerX, centerY);
-    context.rotate(headingAngle * 0.42);
+    context.rotate(headingAngle);
     context.scale(scale, scale);
 
     context.beginPath();
