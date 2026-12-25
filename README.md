@@ -11,7 +11,7 @@ The game uses a pseudo-3D perspective view while keeping its world, vehicle phys
 - Five initial road-piece patterns per biome (20 total).
 - Seeded biome and track-piece selection for reproducible runs.
 - A bounded active chunk stream with reusable chunk and path-sample objects.
-- Continuous arcade steering—no lane snapping and no automatic road-following.
+- World-space arcade steering—no lane snapping and no automatic road-following; the car must steer through bends.
 - Road shoulder, surface grip, off-road failure and restart flow.
 - Third-person chase and first-person cockpit views.
 - Keyboard and touch steering.
@@ -27,7 +27,7 @@ The game uses a pseudo-3D perspective view while keeping its world, vehicle phys
 | Toggle camera | `C` | Camera selector |
 | Restart | Click Restart after a crash | Tap Restart after a crash |
 
-The car has its own world heading. You must steer through bends; if the car's front/rear footprint leaves the safe road boundary and cannot recover, the run ends.
+The car moves in world coordinates using its own heading. The road is projected into a smooth chase camera that follows the car. You must steer through bends; releasing a steering button recentres the steering and damps yaw, while the car continues along its current heading. If its front/rear footprint leaves the safe road boundary and cannot recover, the run ends.
 
 ## Development
 
