@@ -182,7 +182,8 @@ export function drawPlayerCar(
 export function drawCockpit(
     context: CanvasRenderingContext2D,
     width: number,
-    height: number
+    height: number,
+    steeringAngle = 0
 ): void {
     context.save();
 
