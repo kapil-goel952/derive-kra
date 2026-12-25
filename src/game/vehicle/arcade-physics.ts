@@ -40,8 +40,6 @@ const YAW_RESPONSE = 9;
 const SAFE_FOOTPRINT_LIMIT = 0.86;
 const HARD_FOOTPRINT_LIMIT = 1.14;
 const RECOVERY_GRACE_SECONDS = 0.62;
-const CAR_HALF_WIDTH_RATIO = 0.2;
-const FRONT_AXLE_RATIO = 0.34;
 
 export function normalizeAngle(angle: number): number {
     return Math.atan2(Math.sin(angle), Math.cos(angle));
@@ -116,9 +114,12 @@ export function evaluateRoadBoundary(
     car.lateralPosition = lateralPosition;
     car.headingAngle = normalizeAngle(car.worldHeading - roadHeading);
 
-    const headingOffset = Math.sin(car.headingAngle) * FRONT_AXLE_RATIO;
-    const frontExtent = Math.abs(car.lateralPosition + headingOffset) + CAR_HALF_WIDTH_RATIO;
-    const rearExtent = Math.abs(car.lateralPosition - headingOffset) + CAR_HALF_WIDTH_RATIO;
+    const safeRoadHalfWidth = Math.max(1, roadHalfWidth);
+    const carHalfWidthRatio = 1.5 / safeRoadHalfWidth;
+    const frontAxleRatio = 2.4 / safeRoadHalfWidth;
+    const headingOffset = Math.sin(car.headingAngle) * frontAxleRatio;
+    const frontExtent = Math.abs(car.lateralPosition + headingOffset) + carHalfWidthRatio;
+    const rearExtent = Math.abs(car.lateralPosition - headingOffset) + carHalfWidthRatio;
     const footprintExtent = Math.max(frontExtent, rearExtent);
 
     let roadCondition: RoadCondition = 'asphalt';
