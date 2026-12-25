@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 
+import { CameraRig } from '../src/game/camera-rig.ts';
 import {
     createCarState,
     evaluateRoadBoundary,
     normalizeAngle,
     updateCarPhysics
 } from '../src/game/vehicle/arcade-physics.ts';
-import { CameraRig } from '../src/game/camera-rig.ts';
 
 const straightCar = createCarState(0, 0, 0);
 
