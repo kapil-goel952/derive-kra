@@ -130,7 +130,6 @@ let lastFrameTime = 0;
 let accumulator = 0;
 let animationFrame = 0;
 let elapsedSeconds = 0;
-let initialized = false;
 
 let keyboardLeft = false;
 let keyboardRight = false;
@@ -606,7 +605,6 @@ function drawRoadDust(): void {
 }
 
 function drawVehicle(): void {
-    const path = playerPathPoint();
     const chunk = currentChunk();
     const roadHalfWidth = chunk?.roadHalfWidth ?? ROAD_HALF_WIDTH_REFERENCE;
     const roadHalfPixels = width * 0.31 * (roadHalfWidth / ROAD_HALF_WIDTH_REFERENCE);
@@ -625,9 +623,6 @@ function drawVehicle(): void {
         carWidth,
         car.headingAngle
     );
-
-    // Read the road sample so a future camera rig can use its tangent independently.
-    void path;
 }
 
 function updateHud(): void {
@@ -816,7 +811,6 @@ function frame(timestamp: number): void {
 
 function start(): void {
     resizeCanvas();
-    initialized = true;
     bindControls();
     setCameraMode('chase');
     window.addEventListener('resize', resizeCanvas);
