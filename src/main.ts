@@ -65,6 +65,8 @@ function resizeCanvas(): void {
     canvas.style.height = `${height}px`;
 
     context?.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+
+    if (segments.length > 0) initializeTrack();
 }
 
 function randomFromSeed(seed: number): number {
@@ -123,12 +125,13 @@ function createPrecedingSegment(y: number, endOffset: number): TrackSegment {
         return startOffset >= -0.34 && startOffset <= 0.34 &&
             !(template.kind === lastKind && template.kind !== 'straight');
     });
-    const totalWeight = candidates.reduce((sum, template) => sum + template.baseWeight, 0);
+    const weightFor = (template: SegmentTemplate) => template.baseWeight * (1 + difficulty * 0.04);
+    const totalWeight = candidates.reduce((sum, template) => sum + weightFor(template), 0);
     let roll = Math.random() * totalWeight;
     let selected = candidates[0] ?? SEGMENT_TEMPLATES[0];
 
     for (const template of candidates) {
-        roll -= template.baseWeight * (1 + difficulty * 0.04);
+        roll -= weightFor(template);
         if (roll <= 0) {
             selected = template;
             break;
