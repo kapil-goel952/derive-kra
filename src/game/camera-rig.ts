@@ -15,9 +15,9 @@ export interface CameraPose {
 export class CameraRig {
     readonly pose: CameraPose = {
         x: 0,
-        z: -17,
+        z: -18,
         heading: 0,
-        followDistance: 17,
+        followDistance: 18,
         cameraHeight: 7.8
     };
 
@@ -25,8 +25,8 @@ export class CameraRig {
 
     reset(carX: number, carZ: number, carHeading: number, mode: CameraMode): void {
         this.pose.heading = normalizeAngle(carHeading);
-        this.pose.followDistance = mode === 'chase' ? 17 : 3.8;
-        this.pose.cameraHeight = mode === 'chase' ? 7.8 : 2.8;
+        this.pose.followDistance = mode === 'chase' ? 18 : 5.2;
+        this.pose.cameraHeight = mode === 'chase' ? 7.8 : 2.6;
 
         const forwardX = Math.sin(this.pose.heading);
         const forwardZ = Math.cos(this.pose.heading);
@@ -53,11 +53,11 @@ export class CameraRig {
 
         const speedFactor = Math.max(0.65, Math.min(1.4, speedMph / 105));
         const headingResponse = mode === 'chase'
-            ? 3.2 + speedFactor * 0.9
+            ? 2.8 + speedFactor * 0.55
             : 8.5;
         const positionResponse = mode === 'chase'
-            ? 5.5 + speedFactor * 1.1
-            : 11;
+            ? 15 + speedFactor * 2
+            : 22;
         const viewResponse = 7;
 
         const headingDelta = normalizeAngle(carHeading - this.pose.heading);
@@ -65,8 +65,8 @@ export class CameraRig {
             this.pose.heading + headingDelta * (1 - Math.exp(-headingResponse * dt))
         );
 
-        const desiredDistance = mode === 'chase' ? 17 : 3.8;
-        const desiredHeight = mode === 'chase' ? 7.8 : 2.8;
+        const desiredDistance = mode === 'chase' ? 18 : 5.2;
+        const desiredHeight = mode === 'chase' ? 7.8 : 2.6;
         const viewBlend = 1 - Math.exp(-viewResponse * dt);
 
         this.pose.followDistance += (desiredDistance - this.pose.followDistance) * viewBlend;
@@ -76,8 +76,13 @@ export class CameraRig {
         // vehicle near the screen centre while the scenery turns naturally around it.
         const forwardX = Math.sin(this.pose.heading);
         const forwardZ = Math.cos(this.pose.heading);
-        const targetX = carX - forwardX * this.pose.followDistance;
-        const targetZ = carZ - forwardZ * this.pose.followDistance;
+        const speedMetresPerSecond = speedMph * 0.44704;
+        const cameraTargetDistance = Math.max(
+            2.5,
+            this.pose.followDistance - speedMetresPerSecond / positionResponse
+        );
+        const targetX = carX - forwardX * cameraTargetDistance;
+        const targetZ = carZ - forwardZ * cameraTargetDistance;
         const positionBlend = 1 - Math.exp(-positionResponse * dt);
 
         this.pose.x += (targetX - this.pose.x) * positionBlend;
