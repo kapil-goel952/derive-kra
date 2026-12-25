@@ -6,7 +6,6 @@ import { GameState } from './game/core/game-state';
 import { interpolateWorldVehicleState } from './game/rendering/interpolation';
 import type { WorldVehicleRenderState } from './game/rendering/interpolation';
 import {
-    accelerateTowards,
     createCarState,
     evaluateRoadBoundary,
     normalizeAngle,
@@ -163,6 +162,10 @@ let animationFrame = 0;
 let elapsedSeconds = 0;
 let keyboardLeft = false;
 let keyboardRight = false;
+let keyboardThrottle = false;
+let keyboardBrake = false;
+let touchThrottle = false;
+let touchBrake = false;
 let touchSteering: -1 | 0 | 1 = 0;
 let currentRoadCondition: RoadCondition = 'asphalt';
 const projectedCar: ScreenPoint = { x: 0, y: 0, perspective: 1 };
@@ -721,7 +724,7 @@ function restartRun(): void {
     car.x = start?.x ?? 0;
     car.z = start?.z ?? 0;
     car.distance = 0;
-    car.speedMph = 105;
+    car.speedMph = 0;
     car.lateralPosition = 0;
     car.worldHeading = start?.heading ?? 0;
     car.headingAngle = 0;
@@ -764,7 +767,7 @@ function simulate(deltaTime: number): void {
 
     updateCarPhysics(
         car,
-        { steer: getSteeringInput() },
+        { steer: getSteeringInput(), throttle: keyboardThrottle || touchThrottle, brake: keyboardBrake || touchBrake },
         deltaTime,
         beforeMove.surface,
         beforeMove.heading
@@ -796,11 +799,6 @@ function simulate(deltaTime: number): void {
 
     elapsedSeconds += deltaTime;
 
-    if (result.roadCondition === 'asphalt') {
-        const targetSpeed = 105 + Math.min(48, elapsedSeconds * 0.15);
-        accelerateTowards(car, targetSpeed, deltaTime);
-    }
-
     world.update(car.distance);
 }
 
@@ -812,6 +810,12 @@ function handleKeyDown(event: KeyboardEvent): void {
         event.preventDefault();
     } else if (key === 'arrowright' || key === 'd') {
         keyboardRight = true;
+        event.preventDefault();
+    } else if (key === 'arrowup' || key === 'w') {
+        keyboardThrottle = true;
+        event.preventDefault();
+    } else if (key === 'arrowdown' || key === 's') {
+        keyboardBrake = true;
         event.preventDefault();
     } else if (!event.repeat && key === 'c') {
         setCameraMode(nextCameraMode(cameraMode));
@@ -827,12 +831,18 @@ function handleKeyUp(event: KeyboardEvent): void {
 
     if (key === 'arrowleft' || key === 'a') keyboardLeft = false;
     if (key === 'arrowright' || key === 'd') keyboardRight = false;
+    if (key === 'arrowup' || key === 'w') keyboardThrottle = false;
+    if (key === 'arrowdown' || key === 's') keyboardBrake = false;
 }
 
 function resetInput(): void {
     keyboardLeft = false;
     keyboardRight = false;
+    keyboardThrottle = false;
+    keyboardBrake = false;
     touchSteering = 0;
+    touchThrottle = false;
+    touchBrake = false;
 }
 
 function bindControls(): void {
@@ -861,6 +871,23 @@ function bindControls(): void {
         button.addEventListener('pointerup', stopSteering);
         button.addEventListener('pointercancel', stopSteering);
         button.addEventListener('lostpointercapture', stopSteering);
+    });
+
+    document.querySelectorAll<HTMLButtonElement>('[data-pedal]').forEach((button) => {
+        const pedal = button.dataset.pedal;
+        const setPedal = (pressed: boolean) => {
+            if (pedal === 'throttle') touchThrottle = pressed;
+            if (pedal === 'brake') touchBrake = pressed;
+        };
+        button.addEventListener('pointerdown', (event) => {
+            event.preventDefault();
+            setPedal(true);
+            button.setPointerCapture(event.pointerId);
+        });
+        const releasePedal = () => setPedal(false);
+        button.addEventListener('pointerup', releasePedal);
+        button.addEventListener('pointercancel', releasePedal);
+        button.addEventListener('lostpointercapture', releasePedal);
     });
 
     restartControl.addEventListener('click', restartRun);
