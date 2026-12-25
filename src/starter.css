@@ -366,6 +366,9 @@ button {
         min-width: 88px;
     }
 
+    .pedal-controls { right: 12px; bottom: max(150px, calc(env(safe-area-inset-bottom) + 146px)); gap: 7px; }
+    .pedal-button { min-width: 68px; min-height: 50px; padding: 8px; font-size: 9px; }
+    .throttle-button { min-width: 88px; }
     .steer-button {
         width: 52px;
         height: 52px;
