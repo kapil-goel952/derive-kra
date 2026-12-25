@@ -140,7 +140,6 @@ export class TrackGenerator {
 
     private buildChunkPath(chunk: TrackChunk, piece: TrackPieceDefinition): void {
         const points = chunk.points;
-        points.length = 0;
 
         const length = piece.length;
         const endX = piece.curve * piece.roadHalfWidth * 0.78;
