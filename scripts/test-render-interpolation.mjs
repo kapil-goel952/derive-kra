@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 
 import {
     interpolateVehicleRenderState,
-    normalizeRenderAngle
+    normalizeRenderAngle,
+    interpolateWorldVehicleState
 } from '../src/game/rendering/interpolation.ts';
 
 const previous = {
@@ -51,3 +52,22 @@ interpolateVehicleRenderState(previous, current, 4, rendered);
 assert.equal(rendered.distance, current.distance, 'interpolation alpha should be clamped');
 
 console.log('Render interpolation tests passed: smooth state blending and shortest-path heading interpolation.');
+
+
+const previousWorld = { x: 10, z: 20, worldHeading: 3.1, steeringAngle: -0.2 };
+const currentWorld = { x: 30, z: 60, worldHeading: -3.1, steeringAngle: 0.4 };
+const renderedWorld = { x: 0, z: 0, worldHeading: 0, steeringAngle: 0 };
+
+interpolateWorldVehicleState(previousWorld, currentWorld, 0.5, renderedWorld);
+assert.equal(renderedWorld.x, 20);
+assert.equal(renderedWorld.z, 40);
+assert.ok(
+    Math.abs(Math.abs(renderedWorld.worldHeading) - Math.PI) < 0.05,
+    'world heading interpolation should take the shortest path across the angle wrap'
+);
+assert.ok(
+    Math.abs(renderedWorld.steeringAngle - 0.1) < 1e-9,
+    'steering wheel animation should interpolate smoothly'
+);
+
+console.log('World-space render interpolation tests passed: position, heading and steering.');

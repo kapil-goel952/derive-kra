@@ -27,3 +27,27 @@ export function interpolateVehicleRenderState(
         previous.headingAngle + headingDelta * blend
     );
 }
+
+
+export interface WorldVehicleRenderState {
+    x: number;
+    z: number;
+    worldHeading: number;
+    steeringAngle: number;
+}
+
+export function interpolateWorldVehicleState(
+    previous: WorldVehicleRenderState,
+    current: WorldVehicleRenderState,
+    alpha: number,
+    target: WorldVehicleRenderState
+): void {
+    const blend = Math.max(0, Math.min(1, alpha));
+    const headingDelta = normalizeRenderAngle(current.worldHeading - previous.worldHeading);
+
+    target.x = previous.x + (current.x - previous.x) * blend;
+    target.z = previous.z + (current.z - previous.z) * blend;
+    target.worldHeading = normalizeRenderAngle(previous.worldHeading + headingDelta * blend);
+    target.steeringAngle = previous.steeringAngle +
+        (current.steeringAngle - previous.steeringAngle) * blend;
+}
