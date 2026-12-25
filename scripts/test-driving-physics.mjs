@@ -76,7 +76,15 @@ const firstCameraHeading = camera.pose.heading;
 assert.ok(firstCameraHeading < 0, 'the chase camera should begin turning with the car');
 assert.ok(firstCameraHeading > -0.3, 'the chase camera should lag instead of snapping to car heading');
 
-for (let frame = 0; frame < 90; frame += 1) {
+for (let frame = 0; frame < 15; frame += 1) {
+    camera.update(-3, 25, -0.3, 105, 'chase', 1 / 60);
+}
+assert.ok(
+    normalizeAngle(camera.pose.heading + 0.3) > 0.05,
+    'the car should retain a visible heading lead while the chase camera follows'
+);
+
+for (let frame = 0; frame < 75; frame += 1) {
     camera.update(-3, 25, -0.3, 105, 'chase', 1 / 60);
 }
 assert.ok(Math.abs(normalizeAngle(camera.pose.heading + 0.3)) < 0.01, 'the chase camera should catch up smoothly');
