@@ -36,6 +36,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDefinition>> = {
     desert: {
         id: 'desert',
         name: 'Desert',
+        weather: 'dust',
         regionMinPieces: 8,
         regionMaxPieces: 12,
         palette: {
@@ -54,6 +55,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDefinition>> = {
     snow: {
         id: 'snow',
         name: 'Snow',
+        weather: 'snowfall',
         regionMinPieces: 8,
         regionMaxPieces: 11,
         palette: {
@@ -72,6 +74,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDefinition>> = {
     jungle: {
         id: 'jungle',
         name: 'Jungle',
+        weather: 'mist',
         regionMinPieces: 8,
         regionMaxPieces: 12,
         palette: {
@@ -90,6 +93,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDefinition>> = {
     mountain: {
         id: 'mountain',
         name: 'Mountain',
+        weather: 'mist',
         regionMinPieces: 8,
         regionMaxPieces: 10,
         palette: {
