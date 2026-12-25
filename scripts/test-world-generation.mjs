@@ -91,6 +91,25 @@ for (const biomeId of BIOME_IDS) {
 }
 
 const world = new TrackWorld(seed);
+const probe = world.sampleAt(520);
+
+assert.ok(probe, 'the world should provide a path sample for projection testing');
+
+const probeOffset = 2.5;
+const projectedProbe = world.projectPosition(
+    probe.x + Math.cos(probe.heading) * probeOffset,
+    probe.z - Math.sin(probe.heading) * probeOffset
+);
+
+assert.ok(projectedProbe, 'world positions should project onto the track');
+assert.ok(
+    Math.abs(projectedProbe.lateralOffset - probeOffset) < 1.2,
+    'track projection should recover the signed lateral offset'
+);
+assert.ok(
+    Math.abs(projectedProbe.distance - probe.distance) < 12,
+    'track projection should recover nearby path distance'
+);
 
 for (let distance = 0; distance <= 50000; distance += 70) {
     world.update(distance);
