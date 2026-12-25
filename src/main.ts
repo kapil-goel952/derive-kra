@@ -7,6 +7,7 @@ import { interpolateWorldVehicleState } from './game/rendering/interpolation';
 import type { WorldVehicleRenderState } from './game/rendering/interpolation';
 import { clipPolygonToDepthRange } from './game/rendering/road-projection';
 import type { CameraSpacePoint } from './game/rendering/road-projection';
+import { createTerrainNoisePattern } from './game/rendering/terrain-noise';
 import {
     createCarState,
     evaluateRoadBoundary,
@@ -172,6 +173,7 @@ let currentRoadCondition: RoadCondition = 'asphalt';
 const projectedCar: ScreenPoint = { x: 0, y: 0, perspective: 1 };
 const projectedSceneryLeft: ScreenPoint = { x: 0, y: 0, perspective: 1 };
 const projectedSceneryRight: ScreenPoint = { x: 0, y: 0, perspective: 1 };
+const terrainNoisePatterns = new Map<BiomeId, CanvasPattern>();
 
 function syncVehicleRenderPose(): void {
     previousVehiclePose.x = car.x;
@@ -378,6 +380,26 @@ function drawSkyAndTerrain(palette: BiomePalette, biomeId: BiomeId): void {
     ground.addColorStop(1, palette.shoulder);
     context.fillStyle = ground;
     context.fillRect(0, horizon, width, height - horizon);
+
+    // A cached, seamless noise tile adds subtle material variation to the
+    // biome ground. It scrolls with the camera, but is never regenerated per frame.
+    const terrainPattern = terrainNoisePatterns.get(biomeId);
+    if (terrainPattern) {
+        const textureOffsetX = -(((cameraRig.pose.x * 0.18) % 256 + 256) % 256);
+        const textureOffsetY = (((cameraRig.pose.z * 0.18) % 256) + 256) % 256;
+
+        context.save();
+        context.globalAlpha = biomeId === 'snow' ? 0.42 : 0.5;
+        context.translate(textureOffsetX, textureOffsetY);
+        context.fillStyle = terrainPattern;
+        context.fillRect(
+            -textureOffsetX,
+            horizon - textureOffsetY,
+            width,
+            height - horizon
+        );
+        context.restore();
+    }
 
     context.fillStyle = 'rgba(255, 255, 255, 0.07)';
     context.fillRect(0, horizon, width, 2);
@@ -907,6 +929,14 @@ function frame(timestamp: number): void {
 
 function start(): void {
     resizeCanvas();
+
+    // Generate one deterministic repeating texture per biome at startup.
+    // Patterns are cached for the lifetime of the game.
+    for (const biomeId of Object.keys(BIOMES) as BiomeId[]) {
+        const pattern = createTerrainNoisePattern(context, biomeId);
+        if (pattern) terrainNoisePatterns.set(biomeId, pattern);
+    }
+
     syncVehicleRenderPose();
     refreshPlayerProjection();
     cameraRig.reset(car.x, car.z, car.worldHeading, 'chase');
