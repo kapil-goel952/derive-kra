@@ -1,5 +1,3 @@
-export type CarView = 'rear' | 'front';
-
 function roundedRect(
     context: CanvasRenderingContext2D,
     x: number,
@@ -158,107 +156,18 @@ function drawRear(context: CanvasRenderingContext2D): void {
     context.fill();
 }
 
-function drawFront(context: CanvasRenderingContext2D): void {
-    const bodyGradient = context.createLinearGradient(0, -112, 0, 95);
-    bodyGradient.addColorStop(0, '#20dbd9');
-    bodyGradient.addColorStop(0.55, '#0cb8bf');
-    bodyGradient.addColorStop(1, '#087d8b');
-
-    drawWheel(context, -112, -1);
-    drawWheel(context, 80, -1);
-
-    context.beginPath();
-    context.moveTo(-68, -108);
-    context.quadraticCurveTo(-86, -101, -94, -70);
-    context.lineTo(-105, 28);
-    context.quadraticCurveTo(-108, 67, -78, 79);
-    context.quadraticCurveTo(0, 96, 78, 79);
-    context.quadraticCurveTo(108, 67, 105, 28);
-    context.lineTo(94, -70);
-    context.quadraticCurveTo(86, -101, 68, -108);
-    context.closePath();
-    context.fillStyle = bodyGradient;
-    context.fill();
-
-    // Front windshield.
-    context.beginPath();
-    context.moveTo(-59, -101);
-    context.quadraticCurveTo(-46, -118, -26, -119);
-    context.lineTo(26, -119);
-    context.quadraticCurveTo(46, -118, 59, -101);
-    context.lineTo(73, -42);
-    context.quadraticCurveTo(0, -30, -73, -42);
-    context.closePath();
-    context.fillStyle = '#172b35';
-    context.fill();
-    context.strokeStyle = '#91f3eb';
-    context.lineWidth = 4;
-    context.stroke();
-
-    // Hood and grille.
-    context.beginPath();
-    context.moveTo(-78, -35);
-    context.quadraticCurveTo(0, -20, 78, -35);
-    context.lineTo(86, 35);
-    context.quadraticCurveTo(0, 51, -86, 35);
-    context.closePath();
-    context.fillStyle = '#10c6ca';
-    context.fill();
-
-    roundedRect(context, -42, 15, 84, 23, 7);
-    context.fillStyle = '#1e3038';
-    context.fill();
-    context.strokeStyle = '#75e6e1';
-    context.lineWidth = 2;
-    context.stroke();
-
-    // Headlights.
-    for (const side of [-1, 1]) {
-        context.beginPath();
-        context.ellipse(side * 76, -18, 16, 12, 0, 0, Math.PI * 2);
-        context.fillStyle = '#fff2c7';
-        context.fill();
-        context.beginPath();
-        context.ellipse(side * 76, -18, 9, 7, 0, 0, Math.PI * 2);
-        context.fillStyle = '#ffffff';
-        context.fill();
-    }
-
-    // Front bumper and lower intake.
-    context.beginPath();
-    context.moveTo(-88, 56);
-    context.quadraticCurveTo(0, 78, 88, 56);
-    context.lineTo(75, 86);
-    context.quadraticCurveTo(0, 99, -75, 86);
-    context.closePath();
-    context.fillStyle = '#d4e2dd';
-    context.fill();
-
-    roundedRect(context, -30, 70, 60, 10, 4);
-    context.fillStyle = '#26373c';
-    context.fill();
-
-    context.strokeStyle = '#9af8ed';
-    context.lineWidth = 3;
-    context.beginPath();
-    context.moveTo(-82, -66);
-    context.lineTo(-87, 48);
-    context.moveTo(82, -66);
-    context.lineTo(87, 48);
-    context.stroke();
-}
-
 export function drawPlayerCar(
     context: CanvasRenderingContext2D,
     centerX: number,
     centerY: number,
     carWidth: number,
-    view: CarView
+    headingAngle = 0
 ): void {
     const scale = carWidth / 260;
 
     context.save();
     context.translate(centerX, centerY);
+    context.rotate(headingAngle * 0.42);
     context.scale(scale, scale);
 
     context.beginPath();
@@ -266,12 +175,7 @@ export function drawPlayerCar(
     context.fillStyle = 'rgba(15, 20, 22, 0.32)';
     context.fill();
 
-    if (view === 'rear') {
-        drawRear(context);
-    } else {
-        drawFront(context);
-    }
-
+    drawRear(context);
     context.restore();
 }
 
@@ -335,11 +239,18 @@ export function drawCockpit(
     context.strokeStyle = '#090f13';
     context.lineWidth = Math.max(10, wheelRadius * 0.2);
     context.stroke();
+    context.save();
+    context.translate(wheelX, wheelY);
+    context.rotate(steeringAngle * 1.8);
     context.beginPath();
-    context.arc(wheelX, wheelY, wheelRadius * 0.68, 0, Math.PI * 2);
+    context.moveTo(0, -wheelRadius * 0.72);
+    context.lineTo(0, wheelRadius * 0.72);
+    context.moveTo(-wheelRadius * 0.72, 0);
+    context.lineTo(wheelRadius * 0.72, 0);
     context.strokeStyle = '#59666b';
-    context.lineWidth = 4;
+    context.lineWidth = 5;
     context.stroke();
+    context.restore();
 
     context.restore();
 }
