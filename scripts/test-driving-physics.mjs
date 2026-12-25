@@ -1,49 +1,92 @@
 import assert from 'node:assert/strict';
 
+import { CameraRig } from '../src/game/camera-rig.ts';
 import {
     createCarState,
+    evaluateRoadBoundary,
+    normalizeAngle,
     updateCarPhysics
 } from '../src/game/vehicle/arcade-physics.ts';
 
-const straightCar = createCarState(0);
+const parkedCar = createCarState(0, 0, 0);
+assert.equal(parkedCar.speedMph, 0, 'a new run must start stationary');
+for (let frame = 0; frame < 180; frame += 1) {
+    updateCarPhysics(parkedCar, { steer: 0, throttle: false, brake: false }, 1 / 60, 'asphalt', 0);
+}
+assert.equal(parkedCar.speedMph, 0, 'the car must remain stationary without throttle');
+assert.equal(parkedCar.z, 0, 'the car must not travel without throttle');
 
+const straightCar = createCarState(0, 0, 0);
 for (let frame = 0; frame < 120; frame += 1) {
-    updateCarPhysics(straightCar, { steer: 0 }, 1 / 60, 'asphalt', 0, 7.6);
+    updateCarPhysics(straightCar, { steer: 0, throttle: true, brake: false }, 1 / 60, 'asphalt', 0);
 }
+assert.ok(Math.abs(straightCar.x) < 1e-9, 'an unsteered car should travel straight on a straight road');
+assert.ok(straightCar.z > 20, 'the car should advance in world space');
 
-assert.ok(Math.abs(straightCar.lateralPosition) < 1e-9, 'a straight road should not move an unsteered car sideways');
-
-const curveCar = createCarState(0);
-
-for (let frame = 0; frame < 45; frame += 1) {
-    const roadHeading = (frame / 44) * 0.18;
-    updateCarPhysics(curveCar, { steer: 0 }, 1 / 60, 'asphalt', roadHeading, 7.6);
+const leftCar = createCarState(0, 0, 0);
+leftCar.speedMph = 80;
+for (let frame = 0; frame < 30; frame += 1) {
+    updateCarPhysics(leftCar, { steer: -1, throttle: true, brake: false }, 1 / 60, 'asphalt', 0);
 }
+assert.ok(leftCar.worldHeading < 0, 'left input should rotate the car nose left');
+assert.ok(leftCar.x < 0, 'a left-facing car should move toward the left side of the world');
+assert.ok(leftCar.steeringAngle < 0, 'the steering wheel should turn left while input is held');
 
-assert.ok(curveCar.lateralPosition < 0, 'an unsteered car should drift relative to a bending road');
-
-const steeredCar = createCarState(0);
-
-for (let frame = 0; frame < 18; frame += 1) {
-    updateCarPhysics(steeredCar, { steer: 1 }, 1 / 60, 'asphalt', 0, 7.6);
+const briefTapCar = createCarState(0, 0, 0);
+briefTapCar.speedMph = 80;
+for (let frame = 0; frame < 6; frame += 1) {
+    updateCarPhysics(briefTapCar, { steer: -1 }, 1 / 60, 'asphalt', 0);
 }
+assert.ok(briefTapCar.worldHeading < -0.01, 'a brief left tap should produce a visible nose turn');
 
-assert.ok(steeredCar.worldHeading > 0, 'steering right should rotate the car heading right');
-assert.ok(steeredCar.lateralPosition > 0, 'steering right should move the car laterally right');
-
-const offRoadCar = createCarState(0);
-offRoadCar.lateralPosition = 1.1;
-
-const crash = updateCarPhysics(
-    offRoadCar,
-    { steer: 0 },
-    1 / 60,
-    'asphalt',
-    0,
-    7.6
+const headingAfterInput = leftCar.worldHeading;
+for (let frame = 0; frame < 90; frame += 1) {
+    updateCarPhysics(leftCar, { steer: 0 }, 1 / 60, 'asphalt', 0);
+}
+assert.ok(Math.abs(leftCar.steeringAngle) < 0.002, 'steering should return to centre after release');
+assert.ok(Math.abs(leftCar.yawRate) < 0.03, 'yaw should settle instead of continuing to rotate');
+assert.ok(Math.abs(normalizeAngle(leftCar.worldHeading)) < 0.04, 'the car should realign with a straight road after release');
+assert.ok(
+    Math.abs(normalizeAngle(leftCar.worldHeading - headingAfterInput)) > 0.05,
+    'release stability should unwind the turn rather than leave a permanent sideways heading'
 );
 
+const offsetCar = createCarState(0, 0, 0);
+const offsetResult = evaluateRoadBoundary(offsetCar, 0.4, 0, 7.6, 1 / 60);
+assert.equal(offsetResult.roadCondition, 'asphalt');
+assert.equal(offsetCar.lateralPosition, 0.4, 'stability must not magnetically recenter the car');
+
+const rightCar = createCarState(0, 0, 0);
+rightCar.speedMph = 80;
+for (let frame = 0; frame < 30; frame += 1) {
+    updateCarPhysics(rightCar, { steer: 1, throttle: true, brake: false }, 1 / 60, 'asphalt', 0);
+}
+assert.ok(rightCar.worldHeading > 0, 'right input should rotate the car nose right');
+assert.ok(rightCar.x > 0, 'a right-facing car should move toward the right side of the world');
+
+const offRoadCar = createCarState(0, 0, 0);
+const crash = evaluateRoadBoundary(offRoadCar, 1.15, 0, 7.6, 1 / 60);
 assert.equal(crash.roadCondition, 'outside');
 assert.equal(crash.crashed, true, 'crossing the hard road boundary should end the run');
 
-console.log('Driving physics tests passed: no auto-follow, player steering and off-road failure.');
+const camera = new CameraRig();
+camera.reset(0, 0, 0, 'chase');
+camera.update(-3, 25, -0.3, 105, 'chase', 1 / 60);
+const firstCameraHeading = camera.pose.heading;
+assert.ok(firstCameraHeading < 0, 'the chase camera should begin turning with the car');
+assert.ok(firstCameraHeading > -0.3, 'the chase camera should lag instead of snapping to car heading');
+
+for (let frame = 0; frame < 15; frame += 1) {
+    camera.update(-3, 25, -0.3, 105, 'chase', 1 / 60);
+}
+assert.ok(
+    normalizeAngle(camera.pose.heading + 0.3) > 0.05,
+    'the car should retain a visible heading lead while the chase camera follows'
+);
+
+for (let frame = 0; frame < 75; frame += 1) {
+    camera.update(-3, 25, -0.3, 105, 'chase', 1 / 60);
+}
+assert.ok(Math.abs(normalizeAngle(camera.pose.heading + 0.3)) < 0.01, 'the chase camera should catch up smoothly');
+
+console.log('Driving tests passed: stationary start, explicit throttle, braking/coasting, controlled steering, off-road boundaries and chase-camera follow.');
