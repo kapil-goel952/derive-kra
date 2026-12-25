@@ -21,7 +21,7 @@
                 </div>
 
                 <div class="speed-card" aria-label="Current speed">
-                    <strong id="speed-value">105</strong>
+                    <strong id="speed-value">0</strong>
                     <span>MPH</span>
                 </div>
             </header>
@@ -44,6 +44,11 @@
                 </button>
             </div>
 
+            <div class="pedal-controls" aria-label="Acceleration and braking controls">
+                <button class="pedal-button brake-button" type="button" data-pedal="brake">BRAKE</button>
+                <button class="pedal-button throttle-button" type="button" data-pedal="throttle">ACCELERATE</button>
+            </div>
+
             <footer class="hud-bottom">
                 <div class="distance-label" id="distance-value">0 m</div>
                 <div class="status-stack">
@@ -55,7 +60,7 @@
             </footer>
 
             <div class="keyboard-hint">
-                Steer with A / D or ← / → · Camera with C · 1 / 2 to select
+                Drive: W / ↑ · Brake: S / ↓ · Steer: A / D or ← / → · Camera: C
             </div>
         </main>
 
