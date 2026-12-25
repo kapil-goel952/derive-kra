@@ -381,24 +381,42 @@ function drawSkyAndTerrain(palette: BiomePalette, biomeId: BiomeId): void {
     context.fillStyle = ground;
     context.fillRect(0, horizon, width, height - horizon);
 
-    // A cached, seamless noise tile adds subtle material variation to the
-    // biome ground. It scrolls with the camera, but is never regenerated per frame.
+    // The cached material tile is drawn in perspective bands: detail is
+    // tighter near the horizon and grows toward the player. Noise is generated
+    // once at startup; this loop only draws the cached pattern.
     const terrainPattern = terrainNoisePatterns.get(biomeId);
     if (terrainPattern) {
         const textureOffsetX = -(((cameraRig.pose.x * 0.18) % 256 + 256) % 256);
         const textureOffsetY = (((cameraRig.pose.z * 0.18) % 256) + 256) % 256;
+        const groundHeight = height - horizon;
+        const bandCount = 7;
 
-        context.save();
-        context.globalAlpha = biomeId === 'snow' ? 0.42 : 0.5;
-        context.translate(textureOffsetX, textureOffsetY);
-        context.fillStyle = terrainPattern;
-        context.fillRect(
-            -textureOffsetX,
-            horizon - textureOffsetY,
-            width,
-            height - horizon
-        );
-        context.restore();
+        for (let band = 0; band < bandCount; band += 1) {
+            const progress = (band + 0.5) / bandCount;
+            const bandTop = horizon + groundHeight * band / bandCount;
+            const bandBottom = horizon + groundHeight * (band + 1) / bandCount;
+            const bandHeight = bandBottom - bandTop;
+            const textureScale = 0.48 + progress * 1.18;
+            const textureAlpha = (biomeId === 'snow' ? 0.38 : 0.48) + progress * 0.36;
+
+            context.save();
+            context.beginPath();
+            context.rect(0, bandTop, width, bandHeight + 1);
+            context.clip();
+
+            context.translate(0, bandTop);
+            context.scale(textureScale, textureScale);
+            context.translate(textureOffsetX, textureOffsetY);
+            context.globalAlpha = textureAlpha;
+            context.fillStyle = terrainPattern;
+            context.fillRect(
+                -textureOffsetX,
+                -textureOffsetY,
+                width / textureScale,
+                bandHeight / textureScale + 1
+            );
+            context.restore();
+        }
     }
 
     context.fillStyle = 'rgba(255, 255, 255, 0.07)';
