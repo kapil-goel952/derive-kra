@@ -1,6 +1,6 @@
-import { BIOMES, BIOME_IDS } from './biomes';
-import { deriveSeed, SeededRandom } from './random';
-import type { BiomeId, PathSample, TrackChunk, TrackPieceDefinition } from './types';
+import { BIOMES, BIOME_IDS } from './biomes.ts';
+import { deriveSeed, SeededRandom } from './random.ts';
+import type { BiomeId, PathSample, TrackChunk, TrackPieceDefinition } from './types.ts';
 
 const SAMPLE_COUNT = 16;
 const TRANSITION_REGION_SALT = 0x6b8b4567;
@@ -68,7 +68,7 @@ export class TrackGenerator {
             deriveSeed(this.worldSeed, this.nextChunkIndex ^ PIECE_STREAM_SALT)
         );
 
-        const difficultyLimit = Math.min(5, 1 + Math.floor(this.nextChunkIndex / 5));
+        const difficultyLimit = Math.min(5, 2 + Math.floor(this.nextChunkIndex / 8));
         const candidates = biome.pieces.filter((piece) => {
             if (piece.difficulty > difficultyLimit) return false;
             if (piece.id === this.lastPieceId) return false;
