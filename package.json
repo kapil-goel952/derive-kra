@@ -7,14 +7,14 @@
     "scripts": {
         "build": "vite build",
         "dev": "vite --open",
+        "driving:test": "node --experimental-strip-types scripts/test-driving-physics.mjs",
         "fmt": "prettier --check .",
         "fmt:fix": "prettier --write .",
         "lint": "eslint .",
         "lint:fix": "eslint . --fix",
         "start": "vite preview --open",
         "typecheck": "tsc --noEmit",
-        "world:test": "node --experimental-strip-types scripts/test-world-generation.mjs",
-        "driving:test": "node --experimental-strip-types scripts/test-driving-physics.mjs"
+        "world:test": "node --experimental-strip-types scripts/test-world-generation.mjs"
     },
     "dependencies": {
         "playcanvas": "^2.24.1"
