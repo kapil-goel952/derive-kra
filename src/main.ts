@@ -1,10 +1,10 @@
 import { nextCameraMode } from './game/camera';
-import { interpolateWorldVehicleState } from './game/rendering/interpolation';
-import type { WorldVehicleRenderState } from './game/rendering/interpolation';
 import type { CameraMode } from './game/camera';
 import { CameraRig } from './game/camera-rig';
 import { drawCockpit, drawPlayerCar } from './game/car';
 import { GameState } from './game/core/game-state';
+import { interpolateWorldVehicleState } from './game/rendering/interpolation';
+import type { WorldVehicleRenderState } from './game/rendering/interpolation';
 import {
     accelerateTowards,
     createCarState,
