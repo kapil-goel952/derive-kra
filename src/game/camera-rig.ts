@@ -53,11 +53,11 @@ export class CameraRig {
 
         const speedFactor = Math.max(0.65, Math.min(1.4, speedMph / 105));
         const headingResponse = mode === 'chase'
-            ? 2.8 + speedFactor * 0.55
-            : 8.5;
+            ? 5.8 + speedFactor * 0.65
+            : 11;
         const positionResponse = mode === 'chase'
-            ? 15 + speedFactor * 2
-            : 22;
+            ? 18 + speedFactor * 2.2
+            : 25;
         const viewResponse = 7;
 
         const headingDelta = normalizeAngle(carHeading - this.pose.heading);
