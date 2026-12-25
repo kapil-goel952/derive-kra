@@ -99,11 +99,19 @@ export class TrackWorld {
         const span = end.distance - start.distance;
         const ratio = span > 0 ? (distance - start.distance) / span : 0;
 
+        const headingDelta = Math.atan2(
+            Math.sin(end.heading - start.heading),
+            Math.cos(end.heading - start.heading)
+        );
+
         return {
             distance,
             x: start.x + (end.x - start.x) * ratio,
             z: start.z + (end.z - start.z) * ratio,
-            heading: start.heading + (end.heading - start.heading) * ratio
+            heading: Math.atan2(
+                Math.sin(start.heading + headingDelta * ratio),
+                Math.cos(start.heading + headingDelta * ratio)
+            )
         };
     }
 
