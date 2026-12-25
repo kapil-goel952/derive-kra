@@ -5,7 +5,7 @@ import {
     type CameraMode
 } from './game/camera';
 import { GameState } from './game/core/game-state';
-import { accelerateTowards, createCarState, updateCarPhysics } from './game/vehicle/arcade-physics';
+import {\n    accelerateTowards,\n    createCarState,\n    updateCarPhysics,\n    type RoadCondition\n} from './game/vehicle/arcade-physics';
 import { BIOMES } from './game/world/biomes';
 import { TrackWorld } from './game/world/track-world';
 import type { BiomeId, BiomePalette, PathSample, TrackChunk } from './game/world/types';
@@ -133,7 +133,7 @@ let elapsedSeconds = 0;
 
 let keyboardLeft = false;
 let keyboardRight = false;
-let touchSteering: -1 | 0 | 1 = 0;
+let touchSteering: -1 | 0 | 1 = 0;\nlet currentRoadCondition: RoadCondition = 'asphalt';
 
 function resizeCanvas(): void {
     pixelRatio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
