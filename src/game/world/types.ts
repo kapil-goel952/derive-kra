@@ -2,6 +2,8 @@ export type BiomeId = 'desert' | 'snow' | 'jungle' | 'mountain';
 
 export type SurfaceType = 'asphalt' | 'gravel' | 'ice' | 'mud';
 
+export type WeatherStyle = 'clear' | 'dust' | 'snowfall' | 'mist';
+
 export type SceneryStyle =
     | 'canyon'
     | 'dunes'
@@ -28,6 +30,31 @@ export interface BiomePalette {
     laneMarking: string;
 }
 
+export interface ScenerySocket {
+    readonly id: string;
+    /** Position along the piece as a fraction from 0 to 1. */
+    readonly progress: number;
+    readonly side: -1 | 1;
+    readonly offset: number;
+    readonly scale: number;
+}
+
+export interface TrafficSocket {
+    readonly id: string;
+    readonly progress: number;
+    /** Normalized lateral lane hint: -1 left, 0 centre, 1 right. */
+    readonly lane: -1 | 0 | 1;
+    readonly minimumGap: number;
+}
+
+export interface ObstacleSocket {
+    readonly id: string;
+    readonly progress: number;
+    readonly lane: -1 | 0 | 1;
+    readonly kind: 'rock' | 'barrier' | 'puddle' | 'ice-patch';
+    readonly clearance: number;
+}
+
 export interface TrackPieceDefinition {
     readonly id: string;
     readonly biomeId: BiomeId;
@@ -43,11 +70,15 @@ export interface TrackPieceDefinition {
     readonly roadHalfWidth: number;
     readonly surface: SurfaceType;
     readonly scenery: SceneryStyle;
+    readonly scenerySockets?: readonly ScenerySocket[];
+    readonly trafficSockets?: readonly TrafficSocket[];
+    readonly obstacleSockets?: readonly ObstacleSocket[];
 }
 
 export interface BiomeDefinition {
     readonly id: BiomeId;
     readonly name: string;
+    readonly weather: WeatherStyle;
     readonly regionMinPieces: number;
     readonly regionMaxPieces: number;
     readonly palette: BiomePalette;
@@ -68,6 +99,9 @@ export interface TrackChunk {
     definitionId: string;
     surface: SurfaceType;
     scenery: SceneryStyle;
+    scenerySockets: readonly ScenerySocket[];
+    trafficSockets: readonly TrafficSocket[];
+    obstacleSockets: readonly ObstacleSocket[];
     roadHalfWidth: number;
     startDistance: number;
     endDistance: number;
