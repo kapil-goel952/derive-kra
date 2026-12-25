@@ -225,10 +225,6 @@ function focalLength(): number {
     return height * 1.2;
 }
 
-function carScreenY(): number {
-    return height * 0.77;
-}
-
 function refreshPlayerProjection(): void {
     const projection = world.projectPosition(renderVehiclePose.x, renderVehiclePose.z);
     if (!projection) return;
