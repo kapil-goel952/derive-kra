@@ -17,8 +17,7 @@ import type {
     BiomeId,
     BiomePalette,
     PathSample,
-    TrackChunk,
-    TrackProjection
+    TrackChunk
 } from './game/world/types';
 
 import './starter.css';
@@ -77,7 +76,6 @@ const MAX_STEPS_PER_FRAME = 6;
 const MAX_PIXEL_RATIO = 1.5;
 const MAX_RENDER_DEPTH = 1000;
 const MIN_RENDER_DEPTH = 2.2;
-const ROAD_HALF_WIDTH_REFERENCE = 7.6;
 
 interface ScreenPoint {
     x: number;
