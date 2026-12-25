@@ -640,36 +640,6 @@ function drawRoad(): void {
     context.restore();
 }
 
-function drawRoadDust(): void {
-    const chunk = renderChunk;
-
-    if (
-        !chunk ||
-        interpolatedVehicleState.lateralPosition < 0.8 &&
-        interpolatedVehicleState.lateralPosition > -0.8
-    ) {
-        return;
-    }
-
-    const screenX = width * 0.5 +
-        interpolatedVehicleState.lateralPosition * width * 0.31;
-    const baseY = carScreenY() + 24;
-
-    context.fillStyle = chunk.biomeId === 'snow'
-        ? 'rgba(238, 248, 255, 0.36)'
-        : 'rgba(211, 174, 128, 0.3)';
-
-    for (let index = 0; index < 4; index += 1) {
-        const offsetX = (index - 1.5) * 13;
-        const offsetY = (index % 2) * 7;
-        const radius = 4 + (index % 3) * 2;
-
-        context.beginPath();
-        context.arc(screenX + offsetX, baseY + offsetY, radius, 0, Math.PI * 2);
-        context.fill();
-    }
-}
-
 function drawVehicle(): void {
     const chunk = renderChunk;
     const roadHalfWidth = chunk?.roadHalfWidth ?? ROAD_HALF_WIDTH_REFERENCE;
@@ -721,7 +691,6 @@ function render(): void {
     drawSkyAndTerrain(environment.palette, environment.biomeId);
     drawScenery();
     drawRoad();
-    drawRoadDust();
     drawVehicle();
     updateHud();
 }
