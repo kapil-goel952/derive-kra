@@ -41,6 +41,10 @@ export class TrackWorld {
         return this.activeChunks.length;
     }
 
+    chunkAt(distance: number): TrackChunk | null {
+        return this.findChunk(distance) ?? null;
+    }
+
     reset(seed: number): void {
         for (const chunk of this.activeChunks) {
             this.recycle(chunk);
