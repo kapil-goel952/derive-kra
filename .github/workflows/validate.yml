@@ -35,5 +35,8 @@ jobs:
             - name: Test procedural world
               run: npm run world:test
 
+            - name: Test vehicle physics
+              run: npm run driving:test
+
             - name: Build production bundle
               run: npm run build
