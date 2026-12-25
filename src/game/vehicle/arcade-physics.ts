@@ -92,7 +92,7 @@ export function updateCarPhysics(
     const targetYawRate = input.steer === 0
         ? 0
         : steeringRatio * MAX_YAW_RATE * speedFactor * grip;
-    const yawResponse = input.steer === 0 ? 32 : YAW_RESPONSE;
+    const yawResponse = input.steer === 0 ? 42 : YAW_RESPONSE;
     const yawBlend = 1 - Math.exp(-yawResponse * dt);
     car.yawRate += (targetYawRate - car.yawRate) * yawBlend;
     car.worldHeading = normalizeAngle(car.worldHeading + car.yawRate * dt);
