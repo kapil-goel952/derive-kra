@@ -16,8 +16,204 @@ body {
     font-family: Inter, ui-sans-serif, system-ui, sans-serif;
 }
 
-canvas {
+#application-canvas {
     display: block;
     width: 100%;
     height: 100%;
+    touch-action: none;
+}
+
+.game-ui {
+    position: fixed;
+    inset: 0;
+    z-index: 5;
+    padding: clamp(12px, 2.6vw, 24px);
+    pointer-events: none;
+}
+
+.hud-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.brand,
+.speed-card,
+.camera-switch,
+.camera-label,
+.steer-button {
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: rgba(11, 22, 29, 0.72);
+    box-shadow: 0 8px 24px rgba(32, 25, 13, 0.18);
+    backdrop-filter: blur(8px);
+}
+
+.brand {
+    display: grid;
+    gap: 4px;
+    padding: 11px 14px;
+    border-radius: 13px;
+}
+
+.brand strong {
+    font-size: 13px;
+    letter-spacing: 0.12em;
+}
+
+.brand small {
+    color: #b3c8c8;
+    font-size: 9px;
+    letter-spacing: 0.12em;
+}
+
+.speed-card {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 9px 13px;
+    border-radius: 13px;
+}
+
+.speed-card strong {
+    font-size: 24px;
+    font-variant-numeric: tabular-nums;
+}
+
+.speed-card span {
+    color: #a9c7c5;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+}
+
+.camera-switch {
+    position: absolute;
+    top: 82px;
+    left: 50%;
+    display: flex;
+    gap: 4px;
+    width: max-content;
+    max-width: calc(100vw - 24px);
+    padding: 5px;
+    border-radius: 12px;
+    transform: translateX(-50%);
+    pointer-events: auto;
+}
+
+.camera-switch button {
+    min-width: 76px;
+    padding: 9px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #dce8e5;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.camera-switch button[aria-pressed='true'] {
+    background: #16b8b6;
+    color: #062b30;
+}
+
+.camera-switch button:focus-visible,
+.steer-button:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 3px;
+}
+
+.camera-label {
+    position: absolute;
+    right: clamp(12px, 2.6vw, 24px);
+    bottom: 22px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    color: #e1efeb;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.distance-label {
+    position: absolute;
+    left: clamp(12px, 2.6vw, 24px);
+    bottom: 25px;
+    color: #fff8e8;
+    font-size: 15px;
+    font-weight: 800;
+    text-shadow: 0 2px 5px rgba(65, 35, 13, 0.45);
+    font-variant-numeric: tabular-nums;
+}
+
+.steering-controls {
+    position: absolute;
+    right: clamp(12px, 2.6vw, 24px);
+    bottom: 76px;
+    left: clamp(12px, 2.6vw, 24px);
+    display: flex;
+    justify-content: space-between;
+    pointer-events: none;
+}
+
+.steer-button {
+    display: grid;
+    width: 58px;
+    height: 58px;
+    place-items: center;
+    border-radius: 50%;
+    color: white;
+    font-size: 24px;
+    cursor: pointer;
+    pointer-events: auto;
+    touch-action: none;
+    user-select: none;
+}
+
+.steer-button:active {
+    background: rgba(22, 184, 182, 0.85);
+}
+
+.keyboard-hint {
+    position: absolute;
+    bottom: 28px;
+    left: 50%;
+    color: rgba(255, 255, 255, 0.78);
+    font-size: 10px;
+    text-align: center;
+    text-shadow: 0 1px 4px rgba(36, 24, 13, 0.5);
+    transform: translateX(-50%);
+    white-space: nowrap;
+}
+
+@media (max-width: 420px) {
+    .brand {
+        padding: 9px 11px;
+    }
+
+    .brand strong {
+        font-size: 11px;
+    }
+
+    .camera-switch {
+        top: 76px;
+    }
+
+    .camera-switch button {
+        min-width: 67px;
+        padding: 8px 6px;
+        font-size: 10px;
+    }
+
+    .steer-button {
+        width: 52px;
+        height: 52px;
+    }
+
+    .keyboard-hint {
+        display: none;
+    }
 }
