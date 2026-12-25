@@ -29,12 +29,12 @@ const SURFACE_GRIP: Readonly<Record<SurfaceType, number>> = {
     mud: 0.62
 };
 
-const STEERING_YAW_RATE = 0.68;
+const STEERING_YAW_RATE = 0.4;
 const LATERAL_RESPONSE = 4.2;
-const SAFE_FOOTPRINT_LIMIT = 0.82;
-const HARD_FOOTPRINT_LIMIT = 1.18;
+const SAFE_FOOTPRINT_LIMIT = 0.86;
+const HARD_FOOTPRINT_LIMIT = 1.14;
 const RECOVERY_GRACE_SECONDS = 0.62;
-const CAR_HALF_WIDTH_RATIO = 0.15;
+const CAR_HALF_WIDTH_RATIO = 0.2;
 const FRONT_AXLE_RATIO = 0.34;
 
 function normalizeAngle(angle: number): number {
