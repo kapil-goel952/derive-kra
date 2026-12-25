@@ -1,4 +1,4 @@
-import type { CameraMode } from './camera';
+import type { CameraMode } from './camera.ts';
 
 function normalizeAngle(angle: number): number {
     return Math.atan2(Math.sin(angle), Math.cos(angle));
