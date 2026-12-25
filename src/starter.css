@@ -16,6 +16,10 @@ body {
     font-family: Inter, ui-sans-serif, system-ui, sans-serif;
 }
 
+button {
+    font: inherit;
+}
+
 #application-canvas {
     display: block;
     width: 100%;
@@ -27,7 +31,8 @@ body {
     position: fixed;
     inset: 0;
     z-index: 5;
-    padding: clamp(12px, 2.6vw, 24px);
+    padding: max(12px, env(safe-area-inset-top)) clamp(12px, 2.6vw, 24px)
+        max(12px, env(safe-area-inset-bottom));
     pointer-events: none;
 }
 
@@ -42,7 +47,9 @@ body {
 .speed-card,
 .camera-switch,
 .camera-label,
-.steer-button {
+.road-status,
+.steer-button,
+.game-over-card {
     border: 1px solid rgba(255, 255, 255, 0.2);
     background: rgba(11, 22, 29, 0.72);
     box-shadow: 0 8px 24px rgba(32, 25, 13, 0.18);
@@ -52,6 +59,7 @@ body {
 .brand {
     display: grid;
     gap: 4px;
+    max-width: min(60vw, 260px);
     padding: 11px 14px;
     border-radius: 13px;
 }
@@ -62,9 +70,12 @@ body {
 }
 
 .brand small {
-    color: #b3c8c8;
+    overflow: hidden;
+    color: #c1d3d0;
     font-size: 9px;
-    letter-spacing: 0.12em;
+    letter-spacing: 0.08em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .speed-card {
@@ -89,7 +100,7 @@ body {
 
 .camera-switch {
     position: absolute;
-    top: 82px;
+    top: max(78px, calc(env(safe-area-inset-top) + 68px));
     left: 50%;
     display: flex;
     gap: 4px;
@@ -102,13 +113,12 @@ body {
 }
 
 .camera-switch button {
-    min-width: 76px;
-    padding: 9px 10px;
+    min-width: 88px;
+    padding: 9px 11px;
     border: 0;
     border-radius: 8px;
     background: transparent;
     color: #dce8e5;
-    font: inherit;
     font-size: 11px;
     font-weight: 700;
     cursor: pointer;
@@ -120,39 +130,63 @@ body {
 }
 
 .camera-switch button:focus-visible,
-.steer-button:focus-visible {
+.steer-button:focus-visible,
+#restart-button:focus-visible {
     outline: 2px solid #fff;
     outline-offset: 3px;
 }
 
-.camera-label {
+.hud-bottom {
     position: absolute;
     right: clamp(12px, 2.6vw, 24px);
-    bottom: 22px;
-    padding: 8px 12px;
-    border-radius: 10px;
+    bottom: max(18px, env(safe-area-inset-bottom));
+    left: clamp(12px, 2.6vw, 24px);
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.distance-label {
+    padding: 7px 0;
+    color: #fff8e8;
+    font-size: 20px;
+    font-weight: 800;
+    text-shadow: 0 2px 5px rgba(65, 35, 13, 0.5);
+    font-variant-numeric: tabular-nums;
+}
+
+.status-stack {
+    display: grid;
+    justify-items: end;
+    gap: 6px;
+}
+
+.camera-label,
+.road-status {
+    padding: 7px 10px;
+    border-radius: 9px;
     color: #e1efeb;
-    font-size: 10px;
+    font-size: 9px;
     font-weight: 700;
     letter-spacing: 0.08em;
     text-transform: uppercase;
 }
 
-.distance-label {
-    position: absolute;
-    left: clamp(12px, 2.6vw, 24px);
-    bottom: 25px;
-    color: #fff8e8;
-    font-size: 15px;
-    font-weight: 800;
-    text-shadow: 0 2px 5px rgba(65, 35, 13, 0.45);
-    font-variant-numeric: tabular-nums;
+.road-status[data-condition='shoulder'] {
+    border-color: rgba(255, 202, 116, 0.55);
+    color: #ffe0a7;
+}
+
+.road-status[data-condition='outside'] {
+    border-color: rgba(255, 117, 117, 0.65);
+    color: #ffb2a9;
 }
 
 .steering-controls {
     position: absolute;
     right: clamp(12px, 2.6vw, 24px);
-    bottom: 76px;
+    bottom: max(86px, calc(env(safe-area-inset-bottom) + 82px));
     left: clamp(12px, 2.6vw, 24px);
     display: flex;
     justify-content: space-between;
@@ -166,7 +200,8 @@ body {
     place-items: center;
     border-radius: 50%;
     color: white;
-    font-size: 24px;
+    font-size: 28px;
+    line-height: 1;
     cursor: pointer;
     pointer-events: auto;
     touch-action: none;
@@ -174,12 +209,12 @@ body {
 }
 
 .steer-button:active {
-    background: rgba(22, 184, 182, 0.85);
+    background: rgba(22, 184, 182, 0.88);
 }
 
 .keyboard-hint {
     position: absolute;
-    bottom: 28px;
+    bottom: max(28px, env(safe-area-inset-bottom));
     left: 50%;
     color: rgba(255, 255, 255, 0.78);
     font-size: 10px;
@@ -189,7 +224,64 @@ body {
     white-space: nowrap;
 }
 
-@media (max-width: 420px) {
+.game-over[hidden] {
+    display: none;
+}
+
+.game-over {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    background: rgba(5, 13, 18, 0.58);
+    backdrop-filter: blur(7px);
+}
+
+.game-over-card {
+    width: min(390px, 100%);
+    padding: 28px;
+    border-radius: 20px;
+    text-align: center;
+    pointer-events: auto;
+}
+
+.game-over-eyebrow {
+    color: #8fe3bd;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.16em;
+}
+
+.game-over-card h1 {
+    margin: 10px 0;
+    font-size: clamp(24px, 6vw, 34px);
+}
+
+.game-over-card p {
+    margin: 0 0 22px;
+    color: #b9c8c9;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+#restart-button {
+    width: 100%;
+    padding: 13px 18px;
+    border: 0;
+    border-radius: 12px;
+    background: #17b9b6;
+    color: #062a2d;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+#restart-button:hover {
+    background: #48d7ca;
+}
+
+@media (max-width: 460px) {
     .brand {
         padding: 9px 11px;
     }
@@ -198,13 +290,25 @@ body {
         font-size: 11px;
     }
 
+    .brand small {
+        font-size: 8px;
+    }
+
+    .speed-card {
+        padding: 8px 10px;
+    }
+
+    .speed-card strong {
+        font-size: 21px;
+    }
+
     .camera-switch {
-        top: 76px;
+        top: max(74px, calc(env(safe-area-inset-top) + 66px));
     }
 
     .camera-switch button {
-        min-width: 67px;
-        padding: 8px 6px;
+        min-width: 78px;
+        padding: 8px 7px;
         font-size: 10px;
     }
 
@@ -215,5 +319,9 @@ body {
 
     .keyboard-hint {
         display: none;
+    }
+
+    .distance-label {
+        font-size: 17px;
     }
 }
