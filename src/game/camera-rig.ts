@@ -53,7 +53,7 @@ export class CameraRig {
 
         const speedFactor = Math.max(0.65, Math.min(1.4, speedMph / 105));
         const headingResponse = mode === 'chase'
-            ? 5.8 + speedFactor * 0.65
+            ? 3 + speedFactor * 0.35
             : 11;
         const positionResponse = mode === 'chase'
             ? 18 + speedFactor * 2.2
