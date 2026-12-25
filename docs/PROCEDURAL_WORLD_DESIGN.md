@@ -72,14 +72,14 @@ The run has one world seed. Biome selection and per-piece selection use determin
 
 ## Player and road rules
 
-Player state is continuous:
-- forward distance along the centreline;
-- lateral offset, measured in fractions of road half-width;
-- lateral velocity;
-- heading/slip angle;
-- speed and off-road duration.
+Player state is world-space:
+- world position (X/Z);
+- world heading and steering angle;
+- yaw rate and speed;
+- projected track distance and lateral offset (measured in fractions of road half-width);
+- off-road duration.
 
-Steering applies lateral acceleration. Lateral velocity decays through grip/friction; it is not instantly zeroed when the key is released. Surface grip comes from the active track piece. No auto-lane-centering, lane snapping or road magnet is permitted.
+The car advances in the direction of its own heading. Steering input changes heading through a damped yaw rate; the steering angle returns to centre when the input is released, and yaw rate decays quickly. The world position is then projected onto the nearest active track segment to determine track progress, lateral offset and surface. The car is never advanced along the centreline automatically. No auto-lane-centering, lane snapping or road magnet is permitted. Surface grip affects the steering response and off-road drag.
 
 Road state is determined from the car footprint relative to the road edges:
 - within the safe asphalt: normal grip;
@@ -93,8 +93,10 @@ The collision system will later use the same coordinates for traffic and obstacl
 ## Camera and rendering layers
 
 Only two cameras are in scope:
-- **Chase:** smaller rear-view player car near the lower part of the screen; perspective road and scenery move beneath the camera.
-- **Cockpit:** same track simulation and world coordinates, with a dashboard/windscreen overlay.
+- **Chase:** smaller rear-view player car near the lower part of the screen; a speed-aware smoothed camera follows the car's world heading and position.
+- **Cockpit:** same track simulation and world coordinates, with a dashboard/windscreen overlay and steering-wheel animation.
+
+Road edges, lane markings, scenery and the player car are transformed through the same camera-space projection. The renderer does not draw the road on a fixed screen-forward axis.
 
 Rendering layers are intentionally separate:
 1. biome sky and distant silhouettes;
