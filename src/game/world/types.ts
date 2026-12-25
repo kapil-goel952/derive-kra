@@ -68,6 +68,7 @@ export interface TrackChunk {
     definitionId: string;
     surface: SurfaceType;
     scenery: SceneryStyle;
+    roadHalfWidth: number;
     startDistance: number;
     endDistance: number;
     seed: number;
