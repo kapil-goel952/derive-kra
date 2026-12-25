@@ -8,16 +8,24 @@ import {
     updateCarPhysics
 } from '../src/game/vehicle/arcade-physics.ts';
 
+const parkedCar = createCarState(0, 0, 0);
+assert.equal(parkedCar.speedMph, 0, 'a new run must start stationary');
+for (let frame = 0; frame < 180; frame += 1) {
+    updateCarPhysics(parkedCar, { steer: 0, throttle: false, brake: false }, 1 / 60, 'asphalt', 0);
+}
+assert.equal(parkedCar.speedMph, 0, 'the car must remain stationary without throttle');
+assert.equal(parkedCar.z, 0, 'the car must not travel without throttle');
+
 const straightCar = createCarState(0, 0, 0);
 for (let frame = 0; frame < 120; frame += 1) {
-    updateCarPhysics(straightCar, { steer: 0 }, 1 / 60, 'asphalt', 0);
+    updateCarPhysics(straightCar, { steer: 0, throttle: true, brake: false }, 1 / 60, 'asphalt', 0);
 }
 assert.ok(Math.abs(straightCar.x) < 1e-9, 'an unsteered car should travel straight on a straight road');
 assert.ok(straightCar.z > 80, 'the car should advance in world space');
 
 const leftCar = createCarState(0, 0, 0);
 for (let frame = 0; frame < 30; frame += 1) {
-    updateCarPhysics(leftCar, { steer: -1 }, 1 / 60, 'asphalt', 0);
+    updateCarPhysics(leftCar, { steer: -1, throttle: true, brake: false }, 1 / 60, 'asphalt', 0);
 }
 assert.ok(leftCar.worldHeading < 0, 'left input should rotate the car nose left');
 assert.ok(leftCar.x < 0, 'a left-facing car should move toward the left side of the world');
@@ -48,7 +56,7 @@ assert.equal(offsetCar.lateralPosition, 0.4, 'stability must not magnetically re
 
 const rightCar = createCarState(0, 0, 0);
 for (let frame = 0; frame < 30; frame += 1) {
-    updateCarPhysics(rightCar, { steer: 1 }, 1 / 60, 'asphalt', 0);
+    updateCarPhysics(rightCar, { steer: 1, throttle: true, brake: false }, 1 / 60, 'asphalt', 0);
 }
 assert.ok(rightCar.worldHeading > 0, 'right input should rotate the car nose right');
 assert.ok(rightCar.x > 0, 'a right-facing car should move toward the right side of the world');
@@ -70,4 +78,4 @@ for (let frame = 0; frame < 90; frame += 1) {
 }
 assert.ok(Math.abs(normalizeAngle(camera.pose.heading + 0.3)) < 0.01, 'the chase camera should catch up smoothly');
 
-console.log('Driving tests passed: controlled steering, release stability, off-road boundaries and chase-camera follow.');
+console.log('Driving tests passed: stationary start, explicit throttle, braking/coasting, controlled steering, off-road boundaries and chase-camera follow.');
