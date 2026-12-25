@@ -536,44 +536,42 @@ function drawSceneryProp(
     }
 }
 
-function drawScenery(): void {
-    for (const chunk of world.chunks) {
-        const sample = chunk.points[8];
+function drawSceneryChunk(chunk: TrackChunk): void {
+    const sample = chunk.points[8];
 
-        if (!sample) continue;
+    if (!sample) return;
 
-        const hasLeft = projectPathOffset(
-            sample,
-            -(chunk.roadHalfWidth + 5.5),
-            projectedSceneryLeft
+    const hasLeft = projectPathOffset(
+        sample,
+        -(chunk.roadHalfWidth + 5.5),
+        projectedSceneryLeft
+    );
+    const hasRight = projectPathOffset(
+        sample,
+        chunk.roadHalfWidth + 5.5,
+        projectedSceneryRight
+    );
+
+    if (hasLeft && projectedSceneryLeft.y > horizonY() - 30) {
+        drawSceneryProp(
+            chunk.scenery,
+            chunk.biomeId,
+            projectedSceneryLeft.x,
+            projectedSceneryLeft.y,
+            projectedSceneryLeft.perspective,
+            chunk.seed
         );
-        const hasRight = projectPathOffset(
-            sample,
-            chunk.roadHalfWidth + 5.5,
-            projectedSceneryRight
+    }
+
+    if (hasRight && projectedSceneryRight.y > horizonY() - 30) {
+        drawSceneryProp(
+            chunk.scenery,
+            chunk.biomeId,
+            projectedSceneryRight.x,
+            projectedSceneryRight.y,
+            projectedSceneryRight.perspective,
+            chunk.seed + 3
         );
-
-        if (hasLeft && projectedSceneryLeft.y > horizonY() - 30) {
-            drawSceneryProp(
-                chunk.scenery,
-                chunk.biomeId,
-                projectedSceneryLeft.x,
-                projectedSceneryLeft.y,
-                projectedSceneryLeft.perspective,
-                chunk.seed
-            );
-        }
-
-        if (hasRight && projectedSceneryRight.y > horizonY() - 30) {
-            drawSceneryProp(
-                chunk.scenery,
-                chunk.biomeId,
-                projectedSceneryRight.x,
-                projectedSceneryRight.y,
-                projectedSceneryRight.perspective,
-                chunk.seed + 3
-            );
-        }
     }
 }
 
@@ -654,11 +652,17 @@ function drawRoadChunk(chunk: TrackChunk): void {
     drawRoadRibbon(chunk, -0.055, 0.055, palette.laneMarking);
 }
 
-function drawRoad(): void {
-    // Paint distant chunks first so nearer geometry wins at projected overlaps.
+function drawRoadAndScenery(): void {
+    // Chunks are stored nearest-first. Paint in reverse order so distant
+    // geometry is laid down first and nearby geometry correctly occludes it.
+    // Within each chunk, paint the road before its roadside props: trees and
+    // rocks then remain visible instead of being covered by their own road.
     for (let index = world.chunks.length - 1; index >= 0; index -= 1) {
         const chunk = world.chunks[index];
-        if (chunk) drawRoadChunk(chunk);
+        if (!chunk) continue;
+
+        drawRoadChunk(chunk);
+        drawSceneryChunk(chunk);
     }
 }
 
@@ -711,8 +715,7 @@ function render(): void {
 
     context.clearRect(0, 0, width, height);
     drawSkyAndTerrain(environment.palette, environment.biomeId);
-    drawScenery();
-    drawRoad();
+    drawRoadAndScenery();
     drawVehicle();
     updateHud();
 }
