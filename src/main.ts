@@ -665,8 +665,8 @@ function drawVehicle(): void {
 function updateHud(): void {
     const paletteInfo = currentPalette();
     const speedText = String(Math.round(car.speedMph));
-    const distanceText = \`\${Math.floor(car.distance).toLocaleString()} m\`;
-    const cameraText = \`\${cameraMode === 'chase' ? '3rd person' : '1st person'} camera\`;
+    const distanceText = `${Math.floor(car.distance).toLocaleString()} m`;
+    const cameraText = `${cameraMode === 'chase' ? '3rd person' : '1st person'} camera`;
     const roadStatusText = currentRoadCondition === 'asphalt'
         ? 'ROAD · GOOD GRIP'
         : currentRoadCondition === 'shoulder'
