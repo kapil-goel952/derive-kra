@@ -69,7 +69,7 @@ export function updateCarPhysics(
 
     // The car has its own world heading. It does not rotate automatically with a bend.
     // The player must steer to keep the vehicle aligned with the changing road tangent.
-    car.worldHeading += input.steer * STEERING_YAW_RATE * grip * dt;
+    car.worldHeading = normalizeAngle(\n        car.worldHeading + input.steer * STEERING_YAW_RATE * grip * dt\n    );
     car.headingAngle = normalizeAngle(car.worldHeading - roadHeading);
 
     const safeRoadHalfWidth = Math.max(1, roadHalfWidth);
