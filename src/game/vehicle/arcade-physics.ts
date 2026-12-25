@@ -89,8 +89,11 @@ export function updateCarPhysics(
     // The car keeps its heading after a turn, but yaw rate decays as soon as
     // steering is released. It therefore stops rotating instead of turning forever.
     const steeringRatio = car.steeringAngle / MAX_STEERING_ANGLE;
-    const targetYawRate = steeringRatio * MAX_YAW_RATE * speedFactor * grip;
-    const yawBlend = 1 - Math.exp(-YAW_RESPONSE * dt);
+    const targetYawRate = input.steer === 0
+        ? 0
+        : steeringRatio * MAX_YAW_RATE * speedFactor * grip;
+    const yawResponse = input.steer === 0 ? 26 : YAW_RESPONSE;
+    const yawBlend = 1 - Math.exp(-yawResponse * dt);
     car.yawRate += (targetYawRate - car.yawRate) * yawBlend;
     car.worldHeading = normalizeAngle(car.worldHeading + car.yawRate * dt);
 
