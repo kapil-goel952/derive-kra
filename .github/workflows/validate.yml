@@ -41,5 +41,8 @@ jobs:
             - name: Test render interpolation
               run: npm run render:test
 
+            - name: Test road projection clipping
+              run: npm run road:test
+
             - name: Build production bundle
               run: npm run build
