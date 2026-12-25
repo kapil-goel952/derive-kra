@@ -6,18 +6,18 @@
         <meta name="theme-color" content="#101d2a" />
         <meta
             name="description"
-            content="A lightweight 2D endless driving game with procedural roads and switchable camera views."
+            content="A lightweight endless driving game with biome-based procedural roads and arcade handling."
         />
-        <title>Endless Drive</title>
+        <title>Endless Drive — Procedural Racing</title>
     </head>
     <body>
         <canvas id="application-canvas" aria-label="Endless driving game"></canvas>
 
-        <main class="game-ui" aria-label="Driving game controls">
+        <main class="game-ui" aria-label="Driving game interface">
             <header class="hud-top">
                 <div class="brand">
                     <strong>ENDLESS DRIVE</strong>
-                    <small>PROCEDURAL ROAD TEST</small>
+                    <small id="biome-value">Loading world…</small>
                 </div>
 
                 <div class="speed-card" aria-label="Current speed">
@@ -27,20 +27,48 @@
             </header>
 
             <nav class="camera-switch" aria-label="Camera view">
-                <button type="button" data-camera="chase" aria-pressed="true">3rd Person</button>
-                <button type="button" data-camera="cockpit" aria-pressed="false">1st Person</button>
-                <button type="button" data-camera="front" aria-pressed="false">2nd Person</button>
+                <button type="button" data-camera="chase" aria-pressed="true">
+                    3rd Person
+                </button>
+                <button type="button" data-camera="cockpit" aria-pressed="false">
+                    1st Person
+                </button>
             </nav>
 
-            <div class="steering-controls" aria-label="Steering">
-                <button class="steer-button" type="button" data-steer="-1" aria-label="Steer left">‹</button>
-                <button class="steer-button" type="button" data-steer="1" aria-label="Steer right">›</button>
+            <div class="steering-controls" aria-label="Steering controls">
+                <button class="steer-button" type="button" data-steer="-1" aria-label="Steer left">
+                    ‹
+                </button>
+                <button class="steer-button" type="button" data-steer="1" aria-label="Steer right">
+                    ›
+                </button>
             </div>
 
-            <div class="distance-label" id="distance-value">0 m</div>
-            <div class="camera-label" id="camera-label">3rd person camera</div>
-            <div class="keyboard-hint">Steer with A / D or ← / → · Change camera with C or 1 / 2 / 3</div>
+            <footer class="hud-bottom">
+                <div class="distance-label" id="distance-value">0 m</div>
+                <div class="status-stack">
+                    <div class="camera-label" id="camera-label">3rd person camera</div>
+                    <div class="road-status" id="road-status" data-condition="asphalt">
+                        ROAD · GOOD GRIP
+                    </div>
+                </div>
+            </footer>
+
+            <div class="keyboard-hint">
+                Steer with A / D or ← / → · Camera with C · 1 / 2 to select
+            </div>
         </main>
+
+        <section class="game-over" id="game-over" role="dialog" aria-modal="true" aria-labelledby="game-over-title" hidden>
+            <div class="game-over-card">
+                <span class="game-over-eyebrow">RUN ENDED</span>
+                <h1 id="game-over-title">You left the road!</h1>
+                <p id="game-over-message">
+                    You lost control and crossed the track boundary.
+                </p>
+                <button id="restart-button" type="button">Restart run</button>
+            </div>
+        </section>
 
         <script type="module" src="/src/main.ts"></script>
     </body>

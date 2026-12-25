@@ -1,48 +1,26 @@
+import { getCameraLabel, nextCameraMode } from './game/camera';
+import type { CameraMode } from './game/camera';
+import { CameraRig } from './game/camera-rig';
 import { drawCockpit, drawPlayerCar } from './game/car';
+import { GameState } from './game/core/game-state';
 import {
-    CAMERA_MODES,
-    getCameraLabel,
-    nextCameraMode,
-    type CameraMode
-} from './game/camera';
+    accelerateTowards,
+    createCarState,
+    evaluateRoadBoundary,
+    normalizeAngle,
+    updateCarPhysics
+} from './game/vehicle/arcade-physics';
+import type { RoadCondition } from './game/vehicle/arcade-physics';
+import { BIOMES } from './game/world/biomes';
+import { TrackWorld } from './game/world/track-world';
+import type {
+    BiomeId,
+    BiomePalette,
+    PathSample,
+    TrackChunk
+} from './game/world/types';
 
 import './starter.css';
-
-type SegmentKind = 'straight' | 'left' | 'right' | 'wide-left' | 'wide-right';
-
-interface SegmentTemplate {
-    kind: SegmentKind;
-    delta: number;
-    baseWeight: number;
-    minDifficulty: number;
-}
-
-interface TrackSegment {
-    y: number;
-    startOffset: number;
-    endOffset: number;
-    template: SegmentTemplate;
-    seed: number;
-}
-
-interface PlayerCar {
-    offset: number;
-    speed: number;
-}
-
-const SEGMENT_TEMPLATES: SegmentTemplate[] = [
-    { kind: 'straight', delta: 0, baseWeight: 5, minDifficulty: 0 },
-    { kind: 'left', delta: -0.12, baseWeight: 2.4, minDifficulty: 0 },
-    { kind: 'right', delta: 0.12, baseWeight: 2.4, minDifficulty: 0 },
-    { kind: 'wide-left', delta: -0.2, baseWeight: 1.2, minDifficulty: 1 },
-    { kind: 'wide-right', delta: 0.2, baseWeight: 1.2, minDifficulty: 1 }
-];
-
-const POOL_SIZE = 8;
-const BASE_SPEED = 105;
-const MAX_SPEED = 165;
-const HORIZON_RATIO = 0.28;
-const MAX_PIXEL_RATIO = 1.5;
 
 const canvas = document.querySelector<HTMLCanvasElement>('#application-canvas');
 
@@ -50,7 +28,6 @@ if (!canvas) {
     throw new Error('Missing #application-canvas element.');
 }
 
-// Keep a non-null reference for functions that run after initialization.
 const gameCanvas: HTMLCanvasElement = canvas;
 const canvasContext = gameCanvas.getContext('2d', { alpha: false });
 
@@ -61,209 +38,333 @@ if (!canvasContext) {
 const context: CanvasRenderingContext2D = canvasContext;
 const speedValue = document.querySelector<HTMLElement>('#speed-value');
 const distanceValue = document.querySelector<HTMLElement>('#distance-value');
+const biomeValue = document.querySelector<HTMLElement>('#biome-value');
 const cameraLabel = document.querySelector<HTMLElement>('#camera-label');
+const roadStatus = document.querySelector<HTMLElement>('#road-status');
+const gameOverPanel = document.querySelector<HTMLElement>('#game-over');
+const gameOverTitle = document.querySelector<HTMLElement>('#game-over-title');
+const gameOverMessage = document.querySelector<HTMLElement>('#game-over-message');
+const restartButton = document.querySelector<HTMLButtonElement>('#restart-button');
 
-if (!speedValue || !distanceValue || !cameraLabel) {
-    throw new Error('The game HUD is missing a required display element.');
+if (
+    !speedValue ||
+    !distanceValue ||
+    !biomeValue ||
+    !cameraLabel ||
+    !roadStatus ||
+    !gameOverPanel ||
+    !gameOverTitle ||
+    !gameOverMessage ||
+    !restartButton
+) {
+    throw new Error('The game page is missing a required HUD or control element.');
 }
 
+const hudSpeed = speedValue;
+const hudDistance = distanceValue;
+const hudBiome = biomeValue;
+const hudCamera = cameraLabel;
+const hudRoadStatus = roadStatus;
+const overlay = gameOverPanel;
+const overlayTitle = gameOverTitle;
+const overlayMessage = gameOverMessage;
+const restartControl = restartButton;
+
+const FIXED_STEP = 1 / 60;
+const MAX_FRAME_DELTA = 0.1;
+const MAX_STEPS_PER_FRAME = 6;
+const MAX_PIXEL_RATIO = 1.5;
+const MAX_RENDER_DEPTH = 1000;
+const MIN_RENDER_DEPTH = 2.2;
+
+interface ScreenPoint {
+    x: number;
+    y: number;
+    perspective: number;
+}
+
+interface WorldPoint {
+    x: number;
+    z: number;
+}
+
+function createRunSeed(): number {
+    const seed = new Uint32Array(1);
+    window.crypto.getRandomValues(seed);
+    return seed[0] || 1;
+}
+
+function clamp(value: number, minimum: number, maximum: number): number {
+    return Math.max(minimum, Math.min(maximum, value));
+}
+
+function blendHex(from: string, to: string, amount: number): string {
+    const ratio = clamp(amount, 0, 1);
+    const fromValue = Number.parseInt(from.slice(1), 16);
+    const toValue = Number.parseInt(to.slice(1), 16);
+
+    const fromRed = (fromValue >> 16) & 255;
+    const fromGreen = (fromValue >> 8) & 255;
+    const fromBlue = fromValue & 255;
+    const toRed = (toValue >> 16) & 255;
+    const toGreen = (toValue >> 8) & 255;
+    const toBlue = toValue & 255;
+
+    const red = Math.round(fromRed + (toRed - fromRed) * ratio);
+    const green = Math.round(fromGreen + (toGreen - fromGreen) * ratio);
+    const blue = Math.round(fromBlue + (toBlue - fromBlue) * ratio);
+
+    return 'rgb(' + red + ', ' + green + ', ' + blue + ')';
+}
+
+function blendPalette(from: BiomePalette, to: BiomePalette, amount: number): BiomePalette {
+    return {
+        skyTop: blendHex(from.skyTop, to.skyTop, amount),
+        skyBottom: blendHex(from.skyBottom, to.skyBottom, amount),
+        farTerrain: blendHex(from.farTerrain, to.farTerrain, amount),
+        nearTerrain: blendHex(from.nearTerrain, to.nearTerrain, amount),
+        accent: blendHex(from.accent, to.accent, amount),
+        road: blendHex(from.road, to.road, amount),
+        shoulder: blendHex(from.shoulder, to.shoulder, amount),
+        edge: blendHex(from.edge, to.edge, amount),
+        laneMarking: blendHex(from.laneMarking, to.laneMarking, amount)
+    };
+}
+
+const worldSeed = createRunSeed();
+const world = new TrackWorld(worldSeed);
+const gameState = new GameState();
+const cameraRig = new CameraRig();
+
+const initialPath = world.sampleAt(0);
+const car = createCarState(
+    initialPath?.heading ?? 0,
+    initialPath?.x ?? 0,
+    initialPath?.z ?? 0
+);
+
+let cameraMode: CameraMode = 'chase';
 let width = 0;
 let height = 0;
 let pixelRatio = 1;
-let segmentHeight = 240;
-let distance = 0;
-let elapsed = 0;
-let lastFrame = 0;
+let lastFrameTime = 0;
+let accumulator = 0;
 let animationFrame = 0;
-let nextSeed = 1;
-let lastKind: SegmentKind | null = null;
-let isInitialized = false;
-let cameraMode: CameraMode = 'chase';
+let elapsedSeconds = 0;
 let keyboardLeft = false;
 let keyboardRight = false;
-let touchSteering = 0;
+let touchSteering: -1 | 0 | 1 = 0;
+let currentRoadCondition: RoadCondition = 'asphalt';
+let currentTrackChunk: TrackChunk | null = null;
 
-const player: PlayerCar = {
-    offset: 0,
-    speed: BASE_SPEED
-};
-
-const segments: TrackSegment[] = [];
-
-function clamp(value: number, min: number, max: number): number {
-    return Math.max(min, Math.min(max, value));
-}
-
-function horizonY(): number {
-    return height * HORIZON_RATIO;
-}
+const playerWorldPosition: WorldPoint = { x: car.x, z: car.z };
+const projectedCar: ScreenPoint = { x: 0, y: 0, perspective: 1 };
+const projectedStartLeft: ScreenPoint = { x: 0, y: 0, perspective: 1 };
+const projectedStartRight: ScreenPoint = { x: 0, y: 0, perspective: 1 };
+const projectedEndLeft: ScreenPoint = { x: 0, y: 0, perspective: 1 };
+const projectedEndRight: ScreenPoint = { x: 0, y: 0, perspective: 1 };
+const projectedStartShoulderLeft: ScreenPoint = { x: 0, y: 0, perspective: 1 };
+const projectedStartShoulderRight: ScreenPoint = { x: 0, y: 0, perspective: 1 };
+const projectedEndShoulderLeft: ScreenPoint = { x: 0, y: 0, perspective: 1 };
+const projectedEndShoulderRight: ScreenPoint = { x: 0, y: 0, perspective: 1 };
+const projectedSceneryLeft: ScreenPoint = { x: 0, y: 0, perspective: 1 };
+const projectedSceneryRight: ScreenPoint = { x: 0, y: 0, perspective: 1 };
 
 function resizeCanvas(): void {
     pixelRatio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
     width = window.innerWidth;
     height = window.innerHeight;
-    segmentHeight = Math.max(180, height * 0.28);
 
     gameCanvas.width = Math.round(width * pixelRatio);
     gameCanvas.height = Math.round(height * pixelRatio);
-    gameCanvas.style.width = `${width}px`;
-    gameCanvas.style.height = `${height}px`;
+    gameCanvas.style.width = width + 'px';
+    gameCanvas.style.height = height + 'px';
 
     context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-
-    if (isInitialized) {
-        initializeTrack();
-    }
 }
 
-function randomFromSeed(seed: number): number {
-    let value = seed | 0;
-    value = Math.imul(value ^ (value >>> 16), 0x45d9f3b);
-    value = Math.imul(value ^ (value >>> 16), 0x45d9f3b);
-    value = value ^ (value >>> 16);
-    return (value >>> 0) / 4294967296;
+function horizonY(): number {
+    return height * 0.23;
 }
 
-function chooseTemplate(currentOffset: number, difficulty: number): SegmentTemplate {
-    const candidates = SEGMENT_TEMPLATES.filter((template) => {
-        if (difficulty < template.minDifficulty) return false;
-        if (template.kind === lastKind && template.kind !== 'straight') return false;
+function focalLength(): number {
+    return height * 1.2;
+}
 
-        const nextOffset = currentOffset + template.delta;
-        return nextOffset >= -0.34 && nextOffset <= 0.34;
-    });
+function carScreenY(): number {
+    return height * 0.77;
+}
 
-    const totalWeight = candidates.reduce(
-        (sum, template) => sum + template.baseWeight,
-        0
+function refreshPlayerProjection(): void {
+    const projection = world.projectPosition(car.x, car.z);
+
+    if (!projection) return;
+
+    currentTrackChunk = world.chunkAt(projection.distance);
+    car.distance = projection.distance;
+    car.lateralPosition = projection.lateralOffset / Math.max(0.1, projection.roadHalfWidth);
+    car.headingAngle = normalizeAngle(car.worldHeading - projection.heading);
+
+    playerWorldPosition.x = car.x;
+    playerWorldPosition.z = car.z;
+}
+
+function updateCamera(deltaTime: number): void {
+    cameraRig.update(
+        playerWorldPosition.x,
+        playerWorldPosition.z,
+        car.worldHeading,
+        car.speedMph,
+        cameraMode,
+        deltaTime
     );
-    let roll = Math.random() * totalWeight;
-
-    for (const template of candidates) {
-        roll -= template.baseWeight;
-        if (roll <= 0) return template;
-    }
-
-    return SEGMENT_TEMPLATES[0];
 }
 
-function createSegment(y: number, startOffset: number): TrackSegment {
-    const difficulty = Math.min(5, elapsed / 35);
-    const template = chooseTemplate(startOffset, difficulty);
-    lastKind = template.kind;
+function currentPalette(): { palette: BiomePalette; biomeId: BiomeId; label: string } {
+    const blend = world.biomeAt(car.distance);
+
+    if (!blend.previous || blend.progress >= 1) {
+        return {
+            palette: blend.current.palette,
+            biomeId: blend.current.id,
+            label: blend.current.name
+        };
+    }
 
     return {
-        y,
-        startOffset,
-        endOffset: startOffset + template.delta,
-        template,
-        seed: nextSeed++
+        palette: blendPalette(blend.previous.palette, blend.current.palette, blend.progress),
+        biomeId: blend.progress < 0.5 ? blend.previous.id : blend.current.id,
+        label: blend.previous.name + ' → ' + blend.current.name
     };
 }
 
-function createPrecedingSegment(y: number, endOffset: number): TrackSegment {
-    const difficulty = Math.min(5, elapsed / 35);
-    const candidates = SEGMENT_TEMPLATES.filter((template) => {
-        if (difficulty < template.minDifficulty) return false;
-        if (template.kind === lastKind && template.kind !== 'straight') return false;
+/**
+ * Project absolute world coordinates into the current camera's view.
+ * The road, scenery and car all use this same transform, so the scene rotates
+ * around the vehicle as the chase camera follows its heading.
+ */
+function projectWorldPoint(worldX: number, worldZ: number, result: ScreenPoint): boolean {
+    const pose = cameraRig.pose;
+    const deltaX = worldX - pose.x;
+    const deltaZ = worldZ - pose.z;
+    const forwardX = Math.sin(pose.heading);
+    const forwardZ = Math.cos(pose.heading);
+    const rightX = Math.cos(pose.heading);
+    const rightZ = -Math.sin(pose.heading);
+    const depth = deltaX * forwardX + deltaZ * forwardZ;
 
-        const startOffset = endOffset - template.delta;
-        return startOffset >= -0.34 && startOffset <= 0.34;
-    });
+    if (depth < MIN_RENDER_DEPTH || depth > MAX_RENDER_DEPTH) {
+        return false;
+    }
 
-    const totalWeight = candidates.reduce(
-        (sum, template) => sum + template.baseWeight,
-        0
+    const lateral = deltaX * rightX + deltaZ * rightZ;
+    const focal = focalLength();
+
+    result.x = width * 0.5 + lateral * focal / depth;
+    result.y = horizonY() + pose.cameraHeight * focal / depth;
+    result.perspective = focal / depth;
+
+    return true;
+}
+
+function projectPathOffset(
+    sample: PathSample,
+    lateralOffset: number,
+    result: ScreenPoint
+): boolean {
+    const rightX = Math.cos(sample.heading);
+    const rightZ = -Math.sin(sample.heading);
+    const worldX = sample.x + rightX * lateralOffset;
+    const worldZ = sample.z + rightZ * lateralOffset;
+
+    return projectWorldPoint(worldX, worldZ, result);
+}
+
+function drawSkyAndTerrain(palette: BiomePalette, biomeId: BiomeId): void {
+    const horizon = horizonY();
+    const sky = context.createLinearGradient(0, 0, 0, horizon + 50);
+    sky.addColorStop(0, palette.skyTop);
+    sky.addColorStop(1, palette.skyBottom);
+    context.fillStyle = sky;
+    context.fillRect(0, 0, width, horizon + 50);
+
+    const farGlow = context.createRadialGradient(
+        width * 0.72,
+        horizon * 0.28,
+        2,
+        width * 0.72,
+        horizon * 0.28,
+        width * 0.42
     );
-    let roll = Math.random() * totalWeight;
-    let selected = candidates[0] ?? SEGMENT_TEMPLATES[0];
+    farGlow.addColorStop(0, 'rgba(255, 246, 218, 0.2)');
+    farGlow.addColorStop(1, 'rgba(255, 246, 218, 0)');
+    context.fillStyle = farGlow;
+    context.fillRect(0, 0, width, horizon + 30);
 
-    for (const template of candidates) {
-        roll -= template.baseWeight;
-        if (roll <= 0) {
-            selected = template;
-            break;
+    context.fillStyle = palette.farTerrain;
+    context.beginPath();
+    context.moveTo(0, horizon + 38);
+
+    for (let index = 0; index <= 14; index += 1) {
+        const x = (width / 14) * index;
+        const wave = Math.sin(index * 1.71) * 0.12 + Math.cos(index * 0.63) * 0.09;
+        let y: number;
+
+        if (biomeId === 'snow' || biomeId === 'mountain') {
+            y = horizon * (0.18 + Math.abs(Math.sin(index * 1.17)) * 0.55);
+        } else if (biomeId === 'jungle') {
+            y = horizon * (0.45 + Math.sin(index * 1.37) * 0.08);
+        } else {
+            y = horizon * (0.35 + Math.abs(Math.sin(index * 0.9)) * 0.26);
+        }
+
+        context.lineTo(x, y + wave * horizon * 0.25);
+    }
+
+    context.lineTo(width, horizon + 38);
+    context.closePath();
+    context.fill();
+
+    if (biomeId === 'snow' || biomeId === 'mountain') {
+        context.fillStyle = biomeId === 'snow' ? '#eef8fa' : '#c9d0cc';
+
+        for (let index = 0; index < 9; index += 1) {
+            const centerX = (width / 8) * index;
+            const peakY = horizon * (0.16 + Math.abs(Math.sin(index * 1.23)) * 0.38);
+            const peakWidth = width * 0.065;
+
+            context.beginPath();
+            context.moveTo(centerX - peakWidth, peakY + horizon * 0.18);
+            context.lineTo(centerX, peakY);
+            context.lineTo(centerX + peakWidth, peakY + horizon * 0.18);
+            context.closePath();
+            context.fill();
         }
     }
 
-    const startOffset = endOffset - selected.delta;
-    lastKind = selected.kind;
+    if (biomeId === 'jungle') {
+        context.fillStyle = palette.nearTerrain;
 
-    return {
-        y,
-        startOffset,
-        endOffset,
-        template: selected,
-        seed: nextSeed++
-    };
-}
-
-function initializeTrack(): void {
-    segments.length = 0;
-    lastKind = null;
-
-    let offset = 0;
-
-    for (let index = 0; index < POOL_SIZE; index += 1) {
-        const segment = createSegment((index - 2) * segmentHeight, offset);
-        segments.push(segment);
-        offset = segment.endOffset;
-    }
-}
-
-function recycleSegments(): void {
-    for (const segment of segments) {
-        if (segment.y <= height) continue;
-
-        let farthestSegment = segments[0];
-
-        for (const candidate of segments) {
-            if (candidate.y < farthestSegment.y) {
-                farthestSegment = candidate;
-            }
-        }
-
-        const replacement = createPrecedingSegment(
-            farthestSegment.y - segmentHeight,
-            farthestSegment.startOffset
-        );
-
-        segment.y = replacement.y;
-        segment.startOffset = replacement.startOffset;
-        segment.endOffset = replacement.endOffset;
-        segment.template = replacement.template;
-        segment.seed = replacement.seed;
-    }
-}
-
-function perspectiveAt(screenY: number): number {
-    return clamp((screenY - horizonY()) / (height - horizonY()), 0, 1);
-}
-
-function roadCenter(offset: number, perspective: number): number {
-    const availableWidth = width * (0.2 + perspective * 0.28);
-    return width * 0.5 + offset * availableWidth;
-}
-
-function roadHalfWidth(perspective: number): number {
-    return width * (0.14 + perspective * 0.23);
-}
-
-function offsetAtScreenY(screenY: number): number {
-    for (const segment of segments) {
-        const endY = segment.y + segmentHeight;
-
-        if (screenY >= segment.y && screenY <= endY) {
-            const progress = clamp((screenY - segment.y) / segmentHeight, 0, 1);
-            return segment.startOffset +
-                (segment.endOffset - segment.startOffset) * progress;
+        for (let index = 0; index < 22; index += 1) {
+            const x = (width / 21) * index;
+            const radius = 8 + (index % 4) * 3;
+            context.beginPath();
+            context.arc(x, horizon * 0.61 + Math.sin(index * 2.2) * 8, radius, 0, Math.PI * 2);
+            context.fill();
         }
     }
 
-    return segments.length > 0 ? segments[segments.length - 1].endOffset : 0;
+    const ground = context.createLinearGradient(0, horizon, 0, height);
+    ground.addColorStop(0, palette.nearTerrain);
+    ground.addColorStop(1, palette.shoulder);
+    context.fillStyle = ground;
+    context.fillRect(0, horizon, width, height - horizon);
+
+    context.fillStyle = 'rgba(255, 255, 255, 0.07)';
+    context.fillRect(0, horizon, width, 2);
 }
 
-function drawDesertRock(x: number, y: number, size: number, shade: string): void {
+function drawDesertRock(x: number, y: number, size: number, color: string): void {
     context.beginPath();
     context.moveTo(x - size, y + size * 0.25);
     context.lineTo(x - size * 0.62, y - size * 0.52);
@@ -273,224 +374,359 @@ function drawDesertRock(x: number, y: number, size: number, shade: string): void
     context.lineTo(x + size * 0.5, y + size * 0.68);
     context.lineTo(x - size * 0.55, y + size * 0.64);
     context.closePath();
-    context.fillStyle = shade;
+    context.fillStyle = color;
     context.fill();
 }
 
-function drawBackground(): void {
-    const horizon = horizonY();
-    const sky = context.createLinearGradient(0, 0, 0, horizon + 40);
-    sky.addColorStop(0, '#8ed3f4');
-    sky.addColorStop(1, '#c0e8f4');
-    context.fillStyle = sky;
-    context.fillRect(0, 0, width, horizon + 45);
+function drawPine(x: number, y: number, size: number, snowy: boolean): void {
+    context.fillStyle = '#4a3025';
+    context.fillRect(x - size * 0.07, y - size * 0.12, size * 0.14, size * 0.46);
+    context.fillStyle = snowy ? '#315a61' : '#244d3b';
 
-    const sunGlow = context.createRadialGradient(
-        width * 0.76,
-        horizon * 0.3,
-        2,
-        width * 0.76,
-        horizon * 0.3,
-        width * 0.34
-    );
-    sunGlow.addColorStop(0, 'rgba(255, 244, 197, 0.42)');
-    sunGlow.addColorStop(1, 'rgba(255, 244, 197, 0)');
-    context.fillStyle = sunGlow;
-    context.fillRect(0, 0, width, horizon + 30);
-
-    context.fillStyle = '#b94c25';
-    context.beginPath();
-    context.moveTo(0, horizon + 45);
-    context.lineTo(0, horizon * 0.56);
-    context.lineTo(width * 0.08, horizon * 0.48);
-    context.lineTo(width * 0.18, horizon * 0.2);
-    context.lineTo(width * 0.27, horizon * 0.42);
-    context.lineTo(width * 0.39, horizon * 0.08);
-    context.lineTo(width * 0.49, horizon * 0.37);
-    context.lineTo(width * 0.6, horizon * 0.16);
-    context.lineTo(width * 0.72, horizon * 0.4);
-    context.lineTo(width * 0.84, horizon * 0.12);
-    context.lineTo(width, horizon * 0.38);
-    context.lineTo(width, horizon + 45);
-    context.closePath();
-    context.fill();
-
-    context.fillStyle = '#d3652c';
-    context.beginPath();
-    context.moveTo(0, horizon + 32);
-    context.lineTo(0, horizon * 0.72);
-    context.lineTo(width * 0.12, horizon * 0.62);
-    context.lineTo(width * 0.24, horizon * 0.73);
-    context.lineTo(width * 0.37, horizon * 0.48);
-    context.lineTo(width * 0.48, horizon * 0.7);
-    context.lineTo(width * 0.62, horizon * 0.52);
-    context.lineTo(width * 0.73, horizon * 0.73);
-    context.lineTo(width * 0.88, horizon * 0.58);
-    context.lineTo(width, horizon * 0.7);
-    context.lineTo(width, horizon + 32);
-    context.closePath();
-    context.fill();
-
-    const ground = context.createLinearGradient(0, horizon, 0, height);
-    ground.addColorStop(0, '#e97929');
-    ground.addColorStop(1, '#f79a31');
-    context.fillStyle = ground;
-    context.fillRect(0, horizon, width, height - horizon);
-
-    context.fillStyle = 'rgba(255, 185, 88, 0.28)';
-    context.beginPath();
-    context.moveTo(0, horizon + 55);
-    context.quadraticCurveTo(width * 0.28, horizon + 8, width * 0.53, horizon + 65);
-    context.quadraticCurveTo(width * 0.77, horizon + 112, width, horizon + 38);
-    context.lineTo(width, height);
-    context.lineTo(0, height);
-    context.closePath();
-    context.fill();
-
-    // A small, fixed number of rocks creates movement without spawning scenery objects.
-    for (let index = 0; index < 14; index += 1) {
-        const progress = (
-            index * 79 + distance * (0.45 + (index % 3) * 0.08)
-        ) % Math.max(1, height - horizon);
-        const y = horizon + progress;
-        const depth = perspectiveAt(y);
-        const side = index % 2 === 0 ? 1 : -1;
-        const x = side === -1
-            ? width * (0.035 + (index % 3) * 0.025)
-            : width * (0.965 - (index % 3) * 0.025);
-        const size = 3 + depth * 15 + (index % 3) * 2;
-        drawDesertRock(x, y, size, index % 2 === 0 ? '#c85d2d' : '#df7130');
-    }
-}
-
-function drawRoadSegment(segment: TrackSegment): void {
-    const horizon = horizonY();
-    const rawBottom = segment.y + segmentHeight;
-
-    if (rawBottom <= horizon || segment.y >= height + 20) return;
-
-    const topY = Math.max(segment.y, horizon);
-    const bottomY = Math.min(rawBottom, height + 20);
-    const startProgress = clamp((topY - segment.y) / segmentHeight, 0, 1);
-    const endProgress = clamp((bottomY - segment.y) / segmentHeight, 0, 1);
-    const startOffset = segment.startOffset +
-        (segment.endOffset - segment.startOffset) * startProgress;
-    const endOffset = segment.startOffset +
-        (segment.endOffset - segment.startOffset) * endProgress;
-
-    const topPerspective = perspectiveAt(topY);
-    const bottomPerspective = perspectiveAt(bottomY);
-    const topCenter = roadCenter(startOffset, topPerspective);
-    const bottomCenter = roadCenter(endOffset, bottomPerspective);
-    const topHalf = roadHalfWidth(topPerspective);
-    const bottomHalf = roadHalfWidth(bottomPerspective);
-    const middleY = (topY + bottomY) * 0.5;
-    const controlX = (topCenter + bottomCenter) * 0.5;
-
-    context.save();
-    context.beginPath();
-    context.rect(0, horizon, width, height - horizon);
-    context.clip();
-
-    // Dusty shoulder just outside the asphalt.
-    context.beginPath();
-    context.moveTo(topCenter - topHalf - 9, topY);
-    context.quadraticCurveTo(controlX - bottomHalf - 12, middleY, bottomCenter - bottomHalf - 12, bottomY);
-    context.lineTo(bottomCenter + bottomHalf + 12, bottomY);
-    context.quadraticCurveTo(controlX + bottomHalf + 12, middleY, topCenter + topHalf + 9, topY);
-    context.closePath();
-    context.fillStyle = '#d46a2c';
-    context.fill();
-
-    // Road surface.
-    context.beginPath();
-    context.moveTo(topCenter - topHalf, topY);
-    context.quadraticCurveTo(controlX - (topHalf + bottomHalf) * 0.5, middleY, bottomCenter - bottomHalf, bottomY);
-    context.lineTo(bottomCenter + bottomHalf, bottomY);
-    context.quadraticCurveTo(controlX + (topHalf + bottomHalf) * 0.5, middleY, topCenter + topHalf, topY);
-    context.closePath();
-    context.fillStyle = '#42474a';
-    context.fill();
-
-    // Road edge markings.
-    context.lineWidth = 2 + bottomPerspective * 3;
-    context.strokeStyle = '#f4dfad';
-    context.beginPath();
-    context.moveTo(topCenter - topHalf, topY);
-    context.quadraticCurveTo(controlX - (topHalf + bottomHalf) * 0.5, middleY, bottomCenter - bottomHalf, bottomY);
-    context.moveTo(topCenter + topHalf, topY);
-    context.quadraticCurveTo(controlX + (topHalf + bottomHalf) * 0.5, middleY, bottomCenter + bottomHalf, bottomY);
-    context.stroke();
-
-    // Two lane dividers, scaled with perspective.
-    context.strokeStyle = 'rgba(239, 235, 218, 0.78)';
-    context.lineWidth = 1 + bottomPerspective * 1.4;
-    context.setLineDash([14 + bottomPerspective * 15, 22 + bottomPerspective * 22]);
-    context.lineDashOffset = -distance * 0.55;
-
-    for (let lane = 1; lane <= 2; lane += 1) {
-        const ratio = -1 + (lane * 2) / 3;
-        const laneTopX = topCenter + topHalf * ratio;
-        const laneBottomX = bottomCenter + bottomHalf * ratio;
+    for (let layer = 0; layer < 3; layer += 1) {
+        const top = y - size * (0.92 - layer * 0.2);
+        const halfWidth = size * (0.3 + layer * 0.13);
 
         context.beginPath();
-        context.moveTo(laneTopX, topY);
-        context.quadraticCurveTo(
-            (laneTopX + laneBottomX) * 0.5,
-            middleY,
-            laneBottomX,
-            bottomY
-        );
-        context.stroke();
+        context.moveTo(x, top);
+        context.lineTo(x - halfWidth, y - size * (0.12 - layer * 0.12));
+        context.lineTo(x + halfWidth, y - size * (0.12 - layer * 0.12));
+        context.closePath();
+        context.fill();
     }
 
-    context.setLineDash([]);
-    context.restore();
+    if (snowy) {
+        context.fillStyle = '#edf7f7';
+        context.beginPath();
+        context.moveTo(x, y - size * 0.92);
+        context.lineTo(x - size * 0.12, y - size * 0.67);
+        context.lineTo(x + size * 0.12, y - size * 0.67);
+        context.closePath();
+        context.fill();
+    }
+}
+
+function drawJungleTree(x: number, y: number, size: number): void {
+    context.strokeStyle = '#5c402b';
+    context.lineWidth = Math.max(2, size * 0.11);
+    context.beginPath();
+    context.moveTo(x, y);
+    context.lineTo(x - size * 0.05, y - size * 0.82);
+    context.stroke();
+
+    context.fillStyle = '#285c3f';
+
+    for (let index = 0; index < 5; index += 1) {
+        const offsetX = Math.sin(index * 4.2) * size * 0.26;
+        const offsetY = Math.cos(index * 2.4) * size * 0.16;
+
+        context.beginPath();
+        context.ellipse(
+            x + offsetX,
+            y - size * 0.77 + offsetY,
+            size * 0.34,
+            size * 0.2,
+            offsetX / Math.max(1, size),
+            0,
+            Math.PI * 2
+        );
+        context.fill();
+    }
+}
+
+function drawTunnelArch(x: number, y: number, size: number): void {
+    context.beginPath();
+    context.arc(x, y + size * 0.12, size * 1.45, Math.PI, 0);
+    context.lineTo(x + size * 1.45, y + size * 0.3);
+    context.lineTo(x - size * 1.45, y + size * 0.3);
+    context.closePath();
+    context.fillStyle = '#555d5d';
+    context.fill();
+
+    context.beginPath();
+    context.arc(x, y + size * 0.12, size * 1.15, Math.PI, 0);
+    context.lineTo(x + size * 1.15, y + size * 0.3);
+    context.lineTo(x - size * 1.15, y + size * 0.3);
+    context.closePath();
+    context.fillStyle = '#1c292b';
+    context.fill();
+}
+
+function drawSceneryProp(
+    style: TrackChunk['scenery'],
+    biomeId: BiomeId,
+    x: number,
+    y: number,
+    perspective: number,
+    seed: number
+): void {
+    const size = Math.max(3, (5 + perspective * 17) * (0.84 + (seed % 5) * 0.07));
+
+    if (style === 'pine-forest' || style === 'frozen-cliff' || style === 'alpine-pass') {
+        drawPine(x, y, size * 1.7, biomeId === 'snow');
+    } else if (style === 'jungle-canopy' || style === 'river' || style === 'waterfall') {
+        drawJungleTree(x, y, size * 1.7);
+    } else if (style === 'tunnel' || style === 'rock-arch') {
+        drawTunnelArch(x, y, size * 1.8);
+    } else if (biomeId === 'desert') {
+        drawDesertRock(x, y, size * 1.25, seed % 2 === 0 ? '#b85b32' : '#d98543');
+    } else if (biomeId === 'mountain') {
+        drawDesertRock(x, y, size * 1.4, '#717d7c');
+    } else {
+        drawPine(x, y, size * 1.3, false);
+    }
+}
+
+function drawScenery(): void {
+    for (const chunk of world.chunks) {
+        const sample = chunk.points[8];
+
+        if (!sample) continue;
+
+        const hasLeft = projectPathOffset(
+            sample,
+            -(chunk.roadHalfWidth + 5.5),
+            projectedSceneryLeft
+        );
+        const hasRight = projectPathOffset(
+            sample,
+            chunk.roadHalfWidth + 5.5,
+            projectedSceneryRight
+        );
+
+        if (hasLeft && projectedSceneryLeft.y > horizonY() - 30) {
+            drawSceneryProp(
+                chunk.scenery,
+                chunk.biomeId,
+                projectedSceneryLeft.x,
+                projectedSceneryLeft.y,
+                projectedSceneryLeft.perspective,
+                chunk.seed
+            );
+        }
+
+        if (hasRight && projectedSceneryRight.y > horizonY() - 30) {
+            drawSceneryProp(
+                chunk.scenery,
+                chunk.biomeId,
+                projectedSceneryRight.x,
+                projectedSceneryRight.y,
+                projectedSceneryRight.perspective,
+                chunk.seed + 3
+            );
+        }
+    }
+}
+
+function drawRoadSlice(
+    start: PathSample,
+    end: PathSample,
+    startHalfWidth: number,
+    endHalfWidth: number,
+    palette: BiomePalette,
+    surface: TrackChunk['surface']
+): void {
+    const shoulderExtra = 1.35;
+
+    const hasStartLeft = projectPathOffset(start, -startHalfWidth, projectedStartLeft);
+    const hasStartRight = projectPathOffset(start, startHalfWidth, projectedStartRight);
+    const hasEndLeft = projectPathOffset(end, -endHalfWidth, projectedEndLeft);
+    const hasEndRight = projectPathOffset(end, endHalfWidth, projectedEndRight);
+
+    if (!hasStartLeft || !hasStartRight || !hasEndLeft || !hasEndRight) return;
+
+    const hasStartShoulderLeft = projectPathOffset(
+        start,
+        -(startHalfWidth + shoulderExtra),
+        projectedStartShoulderLeft
+    );
+    const hasStartShoulderRight = projectPathOffset(
+        start,
+        startHalfWidth + shoulderExtra,
+        projectedStartShoulderRight
+    );
+    const hasEndShoulderLeft = projectPathOffset(
+        end,
+        -(endHalfWidth + shoulderExtra),
+        projectedEndShoulderLeft
+    );
+    const hasEndShoulderRight = projectPathOffset(
+        end,
+        endHalfWidth + shoulderExtra,
+        projectedEndShoulderRight
+    );
+
+    if (
+        !hasStartShoulderLeft ||
+        !hasStartShoulderRight ||
+        !hasEndShoulderLeft ||
+        !hasEndShoulderRight
+    ) {
+        return;
+    }
+
+    context.beginPath();
+    context.moveTo(projectedStartShoulderLeft.x, projectedStartShoulderLeft.y);
+    context.lineTo(projectedEndShoulderLeft.x, projectedEndShoulderLeft.y);
+    context.lineTo(projectedEndShoulderRight.x, projectedEndShoulderRight.y);
+    context.lineTo(projectedStartShoulderRight.x, projectedStartShoulderRight.y);
+    context.closePath();
+    context.fillStyle = palette.shoulder;
+    context.fill();
+
+    context.beginPath();
+    context.moveTo(projectedStartLeft.x, projectedStartLeft.y);
+    context.lineTo(projectedEndLeft.x, projectedEndLeft.y);
+    context.lineTo(projectedEndRight.x, projectedEndRight.y);
+    context.lineTo(projectedStartRight.x, projectedStartRight.y);
+    context.closePath();
+
+    if (surface === 'ice') {
+        context.fillStyle = blendHex(palette.road, '#9db9c5', 0.55);
+    } else if (surface === 'gravel') {
+        context.fillStyle = blendHex(palette.road, '#877c6a', 0.35);
+    } else if (surface === 'mud') {
+        context.fillStyle = blendHex(palette.road, '#66543d', 0.35);
+    } else {
+        context.fillStyle = palette.road;
+    }
+
+    context.fill();
+
+    context.strokeStyle = palette.edge;
+    context.lineWidth = 1.4 + projectedEndLeft.perspective * 2.4;
+    context.beginPath();
+    context.moveTo(projectedStartLeft.x, projectedStartLeft.y);
+    context.lineTo(projectedEndLeft.x, projectedEndLeft.y);
+    context.moveTo(projectedStartRight.x, projectedStartRight.y);
+    context.lineTo(projectedEndRight.x, projectedEndRight.y);
+    context.stroke();
+
+    const dashIndex = Math.floor(((start.distance + end.distance) * 0.5) / 23);
+
+    if (dashIndex % 2 !== 0) return;
+
+    context.strokeStyle = palette.laneMarking;
+    context.lineWidth = 0.8 + projectedEndLeft.perspective * 1.4;
+
+    for (let lane = 1; lane <= 2; lane += 1) {
+        const ratio = lane / 3;
+        const startX = projectedStartLeft.x +
+            (projectedStartRight.x - projectedStartLeft.x) * ratio;
+        const startY = projectedStartLeft.y +
+            (projectedStartRight.y - projectedStartLeft.y) * ratio;
+        const endX = projectedEndLeft.x +
+            (projectedEndRight.x - projectedEndLeft.x) * ratio;
+        const endY = projectedEndLeft.y +
+            (projectedEndRight.y - projectedEndLeft.y) * ratio;
+
+        context.beginPath();
+        context.moveTo(startX, startY);
+        context.lineTo(endX, endY);
+        context.stroke();
+    }
 }
 
 function drawRoad(): void {
-    for (const segment of segments) {
-        drawRoadSegment(segment);
+    let previousPoint: PathSample | null = null;
+    let previousChunk: TrackChunk | null = null;
+
+    for (const chunk of world.chunks) {
+        for (const point of chunk.points) {
+            if (
+                previousPoint &&
+                previousChunk &&
+                point.distance > previousPoint.distance + 0.01
+            ) {
+                drawRoadSlice(
+                    previousPoint,
+                    point,
+                    previousChunk.roadHalfWidth,
+                    chunk.roadHalfWidth,
+                    BIOMES[chunk.biomeId].palette,
+                    chunk.surface
+                );
+            }
+
+            previousPoint = point;
+            previousChunk = chunk;
+        }
+    }
+}
+
+function drawRoadDust(): void {
+    if (currentRoadCondition === 'asphalt') return;
+
+    const isSnow = currentTrackChunk?.biomeId === 'snow';
+    context.fillStyle = isSnow
+        ? 'rgba(238, 248, 255, 0.34)'
+        : 'rgba(211, 174, 128, 0.3)';
+
+    for (let index = 0; index < 4; index += 1) {
+        const offsetX = (index - 1.5) * 13;
+        const offsetY = (index % 2) * 7;
+        const radius = 4 + (index % 3) * 2;
+
+        context.beginPath();
+        context.arc(width * 0.5 + offsetX, carScreenY() + 30 + offsetY, radius, 0, Math.PI * 2);
+        context.fill();
     }
 }
 
 function drawVehicle(): void {
-    const carScreenY = height * 0.73;
-    const perspective = perspectiveAt(carScreenY);
-    const trackOffset = offsetAtScreenY(carScreenY);
-    const cameraFollowOffset = cameraMode === 'cockpit' ? -player.offset * 0.58 : 0;
-    const center = roadCenter(trackOffset + cameraFollowOffset, perspective);
-    const halfWidth = roadHalfWidth(perspective);
-    const carX = center + player.offset * halfWidth * 0.88;
-    const carWidth = Math.min(width * 0.49, 270);
+    if (!projectWorldPoint(car.x, car.z, projectedCar)) return;
+
+    const cameraRelativeHeading = normalizeAngle(car.worldHeading - cameraRig.pose.heading);
 
     if (cameraMode === 'cockpit') {
-        drawCockpit(context, width, height);
+        drawCockpit(context, width, height, car.steeringAngle);
         return;
     }
 
+    const carWidth = Math.min(width * 0.29, 188);
+
     drawPlayerCar(
         context,
-        carX,
-        height * 0.73,
+        projectedCar.x,
+        projectedCar.y,
         carWidth,
-        cameraMode === 'front' ? 'front' : 'rear'
+        cameraRelativeHeading
     );
 }
 
 function updateHud(): void {
-    const speedText = String(Math.round(player.speed));
-    const distanceText = `${Math.floor(distance).toLocaleString()} m`;
-    const cameraText = `${getCameraLabel(cameraMode)} camera`;
+    const paletteInfo = currentPalette();
+    const speedText = String(Math.round(car.speedMph));
+    const distanceText = Math.floor(car.distance).toLocaleString() + ' m';
+    const cameraText = getCameraLabel(cameraMode) + ' camera';
 
-    if (speedValue.textContent !== speedText) speedValue.textContent = speedText;
-    if (distanceValue.textContent !== distanceText) distanceValue.textContent = distanceText;
-    if (cameraLabel.textContent !== cameraText) cameraLabel.textContent = cameraText;
+    if (hudSpeed.textContent !== speedText) hudSpeed.textContent = speedText;
+    if (hudDistance.textContent !== distanceText) hudDistance.textContent = distanceText;
+    if (hudBiome.textContent !== paletteInfo.label) hudBiome.textContent = paletteInfo.label;
+    if (hudCamera.textContent !== cameraText) hudCamera.textContent = cameraText;
+
+    const roadStatusText = currentRoadCondition === 'asphalt'
+        ? 'ROAD · GOOD GRIP'
+        : currentRoadCondition === 'shoulder'
+            ? 'SHOULDER · LOW GRIP'
+            : 'OFF-ROAD · RECOVER';
+
+    hudRoadStatus.dataset.condition = currentRoadCondition;
+
+    if (hudRoadStatus.textContent !== roadStatusText) {
+        hudRoadStatus.textContent = roadStatusText;
+    }
 }
 
 function render(): void {
-    drawBackground();
+    refreshPlayerProjection();
+    const environment = currentPalette();
+
+    context.clearRect(0, 0, width, height);
+    drawSkyAndTerrain(environment.palette, environment.biomeId);
+    drawScenery();
     drawRoad();
+    drawRoadDust();
     drawVehicle();
     updateHud();
 }
@@ -505,41 +741,106 @@ function setCameraMode(mode: CameraMode): void {
     updateHud();
 }
 
-function applySteering(deltaTime: number): void {
-    const keyboardSteering = Number(keyboardRight) - Number(keyboardLeft);
-    const steering = touchSteering !== 0 ? touchSteering : keyboardSteering;
+function endRun(reason: 'off-road' | 'collision'): void {
+    gameState.finish(reason);
 
-    player.offset = clamp(player.offset + steering * deltaTime * 1.25, -0.82, 0.82);
+    overlayTitle.textContent = reason === 'off-road' ? 'You left the road!' : 'Collision!';
+    overlayMessage.textContent = reason === 'off-road'
+        ? 'You lost control and crossed the track boundary.'
+        : 'Your car hit another vehicle or an obstacle.';
+
+    overlay.hidden = false;
+    resetInput();
 }
 
-function frame(timestamp: number): void {
-    const deltaTime = lastFrame === 0
-        ? 0
-        : Math.min((timestamp - lastFrame) / 1000, 0.05);
+function restartRun(): void {
+    gameState.reset();
+    currentRoadCondition = 'asphalt';
+    world.reset(worldSeed);
 
-    lastFrame = timestamp;
+    const start = world.sampleAt(0);
+    car.x = start?.x ?? 0;
+    car.z = start?.z ?? 0;
+    car.distance = 0;
+    car.speedMph = 105;
+    car.lateralPosition = 0;
+    car.worldHeading = start?.heading ?? 0;
+    car.headingAngle = 0;
+    car.steeringAngle = 0;
+    car.yawRate = 0;
+    car.offRoadTime = 0;
 
-    if (!document.hidden) {
-        elapsed += deltaTime;
+    elapsedSeconds = 0;
+    accumulator = 0;
+    lastFrameTime = 0;
+    overlay.hidden = true;
 
-        const accelerationProgress = Math.min(1, elapsed / 180);
-        const targetSpeed = BASE_SPEED + (MAX_SPEED - BASE_SPEED) * accelerationProgress;
-        player.speed += (targetSpeed - player.speed) * Math.min(1, deltaTime * 0.3);
-
-        applySteering(deltaTime);
-        distance += player.speed * 0.44704 * deltaTime;
-
-        const trackSpeed = 165 + (player.speed - BASE_SPEED) * 1.05;
-
-        for (const segment of segments) {
-            segment.y += trackSpeed * deltaTime;
-        }
-
-        recycleSegments();
-        render();
-    }
+    refreshPlayerProjection();
+    cameraRig.reset(car.x, car.z, car.worldHeading, 'chase');
+    setCameraMode('chase');
+    render();
 
     animationFrame = window.requestAnimationFrame(frame);
+}
+
+function getSteeringInput(): -1 | 0 | 1 {
+    if (touchSteering !== 0) return touchSteering;
+    if (keyboardLeft === keyboardRight) return 0;
+    return keyboardLeft ? -1 : 1;
+}
+
+function simulate(deltaTime: number): void {
+    const beforeMove = world.projectPosition(car.x, car.z);
+
+    if (!beforeMove) {
+        endRun('off-road');
+        return;
+    }
+
+    updateCarPhysics(
+        car,
+        { steer: getSteeringInput() },
+        deltaTime,
+        beforeMove.surface
+    );
+
+    const afterMove = world.projectPosition(car.x, car.z);
+
+    if (!afterMove) {
+        endRun('off-road');
+        return;
+    }
+
+    car.distance = afterMove.distance;
+    const lateralPosition = afterMove.lateralOffset / Math.max(0.1, afterMove.roadHalfWidth);
+    const result = evaluateRoadBoundary(
+        car,
+        lateralPosition,
+        afterMove.heading,
+        afterMove.roadHalfWidth,
+        deltaTime
+    );
+
+    currentRoadCondition = result.roadCondition;
+
+    if (result.crashed) {
+        endRun('off-road');
+        return;
+    }
+
+    elapsedSeconds += deltaTime;
+
+    if (result.roadCondition === 'asphalt') {
+        const targetSpeed = 105 + Math.min(48, elapsedSeconds * 0.15);
+        accelerateTowards(car, targetSpeed, deltaTime);
+    }
+
+    world.update(car.distance);
+    currentTrackChunk = world.chunkAt(car.distance);
+    playerWorldPosition.x = car.x;
+    playerWorldPosition.z = car.z;
+
+    updateCamera(deltaTime);
 }
 
 function handleKeyDown(event: KeyboardEvent): void {
@@ -553,9 +854,10 @@ function handleKeyDown(event: KeyboardEvent): void {
         event.preventDefault();
     } else if (!event.repeat && key === 'c') {
         setCameraMode(nextCameraMode(cameraMode));
-    } else if (!event.repeat && ['1', '2', '3'].includes(key)) {
-        const selectedMode = CAMERA_MODES[Number(key) - 1];
-        if (selectedMode) setCameraMode(selectedMode);
+    } else if (!event.repeat && key === '1') {
+        setCameraMode('chase');
+    } else if (!event.repeat && key === '2') {
+        setCameraMode('cockpit');
     }
 }
 
@@ -566,18 +868,25 @@ function handleKeyUp(event: KeyboardEvent): void {
     if (key === 'arrowright' || key === 'd') keyboardRight = false;
 }
 
+function resetInput(): void {
+    keyboardLeft = false;
+    keyboardRight = false;
+    touchSteering = 0;
+}
+
 function bindControls(): void {
     document.querySelectorAll<HTMLButtonElement>('[data-camera]').forEach((button) => {
         button.addEventListener('click', () => {
-            const selectedMode = button.dataset.camera;
-            if (CAMERA_MODES.includes(selectedMode as CameraMode)) {
-                setCameraMode(selectedMode as CameraMode);
+            const value = button.dataset.camera;
+
+            if (value === 'chase' || value === 'cockpit') {
+                setCameraMode(value);
             }
         });
     });
 
     document.querySelectorAll<HTMLButtonElement>('[data-steer]').forEach((button) => {
-        const direction = Number(button.dataset.steer);
+        const direction = Number(button.dataset.steer) as -1 | 1;
 
         button.addEventListener('pointerdown', (event) => {
             event.preventDefault();
@@ -586,7 +895,9 @@ function bindControls(): void {
         });
 
         const stopSteering = () => {
-            if (touchSteering === direction) touchSteering = 0;
+            if (touchSteering === direction) {
+                touchSteering = 0;
+            }
         };
 
         button.addEventListener('pointerup', stopSteering);
@@ -594,23 +905,46 @@ function bindControls(): void {
         button.addEventListener('lostpointercapture', stopSteering);
     });
 
+    restartControl.addEventListener('click', restartRun);
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', resetInput);
 }
 
-function resetControls(): void {
-    keyboardLeft = false;
-    keyboardRight = false;
-    touchSteering = 0;
+function frame(timestamp: number): void {
+    const frameDelta = lastFrameTime === 0
+        ? 0
+        : Math.min((timestamp - lastFrameTime) / 1000, MAX_FRAME_DELTA);
+
+    lastFrameTime = timestamp;
+
+    if (!document.hidden && gameState.isRunning) {
+        accumulator += frameDelta;
+        let steps = 0;
+
+        while (accumulator >= FIXED_STEP && steps < MAX_STEPS_PER_FRAME) {
+            simulate(FIXED_STEP);
+            accumulator -= FIXED_STEP;
+            steps += 1;
+
+            if (!gameState.isRunning) break;
+        }
+
+        if (steps >= MAX_STEPS_PER_FRAME) accumulator = 0;
+        render();
+    }
+
+    if (gameState.isRunning) {
+        animationFrame = window.requestAnimationFrame(frame);
+    }
 }
 
 function start(): void {
     resizeCanvas();
-    isInitialized = true;
-    initializeTrack();
+    refreshPlayerProjection();
+    cameraRig.reset(car.x, car.z, car.worldHeading, 'chase');
     bindControls();
     setCameraMode('chase');
-
     window.addEventListener('resize', resizeCanvas);
     animationFrame = window.requestAnimationFrame(frame);
 }
@@ -620,11 +954,17 @@ function stop(): void {
     window.removeEventListener('resize', resizeCanvas);
     window.removeEventListener('keydown', handleKeyDown);
     window.removeEventListener('keyup', handleKeyUp);
+    window.removeEventListener('blur', resetInput);
 }
 
 document.addEventListener('visibilitychange', () => {
-    lastFrame = 0;
-    resetControls();
+    lastFrameTime = 0;
+    accumulator = 0;
+    resetInput();
+
+    if (!document.hidden && gameState.isRunning) {
+        render();
+    }
 });
 
 window.addEventListener('pagehide', stop, { once: true });
