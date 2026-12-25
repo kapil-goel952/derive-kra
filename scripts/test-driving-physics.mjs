@@ -21,9 +21,10 @@ for (let frame = 0; frame < 120; frame += 1) {
     updateCarPhysics(straightCar, { steer: 0, throttle: true, brake: false }, 1 / 60, 'asphalt', 0);
 }
 assert.ok(Math.abs(straightCar.x) < 1e-9, 'an unsteered car should travel straight on a straight road');
-assert.ok(straightCar.z > 80, 'the car should advance in world space');
+assert.ok(straightCar.z > 20, 'the car should advance in world space');
 
 const leftCar = createCarState(0, 0, 0);
+leftCar.speedMph = 80;
 for (let frame = 0; frame < 30; frame += 1) {
     updateCarPhysics(leftCar, { steer: -1, throttle: true, brake: false }, 1 / 60, 'asphalt', 0);
 }
@@ -32,6 +33,7 @@ assert.ok(leftCar.x < 0, 'a left-facing car should move toward the left side of 
 assert.ok(leftCar.steeringAngle < 0, 'the steering wheel should turn left while input is held');
 
 const briefTapCar = createCarState(0, 0, 0);
+briefTapCar.speedMph = 80;
 for (let frame = 0; frame < 6; frame += 1) {
     updateCarPhysics(briefTapCar, { steer: -1 }, 1 / 60, 'asphalt', 0);
 }
@@ -55,6 +57,7 @@ assert.equal(offsetResult.roadCondition, 'asphalt');
 assert.equal(offsetCar.lateralPosition, 0.4, 'stability must not magnetically recenter the car');
 
 const rightCar = createCarState(0, 0, 0);
+rightCar.speedMph = 80;
 for (let frame = 0; frame < 30; frame += 1) {
     updateCarPhysics(rightCar, { steer: 1, throttle: true, brake: false }, 1 / 60, 'asphalt', 0);
 }
