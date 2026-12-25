@@ -157,7 +157,6 @@ let keyboardLeft = false;
 let keyboardRight = false;
 let touchSteering: -1 | 0 | 1 = 0;
 let currentRoadCondition: RoadCondition = 'asphalt';
-let currentProjection: TrackProjection | null = null;
 let currentTrackChunk: TrackChunk | null = null;
 
 const playerWorldPosition: WorldPoint = { x: car.x, z: car.z };
@@ -203,7 +202,6 @@ function refreshPlayerProjection(): void {
 
     if (!projection) return;
 
-    currentProjection = projection;
     currentTrackChunk = world.chunkAt(projection.distance);
     car.distance = projection.distance;
     car.lateralPosition = projection.lateralOffset / Math.max(0.1, projection.roadHalfWidth);
@@ -539,26 +537,35 @@ function drawRoadSlice(
 
     if (!hasStartLeft || !hasStartRight || !hasEndLeft || !hasEndRight) return;
 
-    projectPathOffset(
+    const hasStartShoulderLeft = projectPathOffset(
         start,
         -(startHalfWidth + shoulderExtra),
         projectedStartShoulderLeft
     );
-    projectPathOffset(
+    const hasStartShoulderRight = projectPathOffset(
         start,
         startHalfWidth + shoulderExtra,
         projectedStartShoulderRight
     );
-    projectPathOffset(
+    const hasEndShoulderLeft = projectPathOffset(
         end,
         -(endHalfWidth + shoulderExtra),
         projectedEndShoulderLeft
     );
-    projectPathOffset(
+    const hasEndShoulderRight = projectPathOffset(
         end,
         endHalfWidth + shoulderExtra,
         projectedEndShoulderRight
     );
+
+    if (
+        !hasStartShoulderLeft ||
+        !hasStartShoulderRight ||
+        !hasEndShoulderLeft ||
+        !hasEndShoulderRight
+    ) {
+        return;
+    }
 
     context.beginPath();
     context.moveTo(projectedStartShoulderLeft.x, projectedStartShoulderLeft.y);
@@ -831,7 +838,6 @@ function simulate(deltaTime: number): void {
     }
 
     world.update(car.distance);
-    currentProjection = afterMove;
     currentTrackChunk = world.chunkAt(car.distance);
     playerWorldPosition.x = car.x;
     playerWorldPosition.z = car.z;
