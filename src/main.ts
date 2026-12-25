@@ -718,6 +718,7 @@ function restartRun(): void {
     overlay.hidden = true;
     setCameraMode('chase');
     render();
+    animationFrame = window.requestAnimationFrame(frame);
 }
 
 function getSteeringInput(): -1 | 0 | 1 {
@@ -829,7 +830,7 @@ function frame(timestamp: number): void {
 
     lastFrameTime = timestamp;
 
-    if (gameState.isRunning && !document.hidden) {
+    if (!document.hidden && gameState.isRunning) {
         accumulator += frameDelta;
         let steps = 0;
 
@@ -845,7 +846,9 @@ function frame(timestamp: number): void {
         render();
     }
 
-    animationFrame = window.requestAnimationFrame(frame);
+    if (gameState.isRunning) {
+        animationFrame = window.requestAnimationFrame(frame);
+    }
 }
 
 function start(): void {
