@@ -32,11 +32,17 @@ assert.ok(
 
 interpolateVehicleRenderState(previous, current, 0, rendered);
 assert.equal(rendered.distance, previous.distance);
-assert.ok(\n    Math.abs(rendered.lateralPosition - previous.lateralPosition) < 1e-9,\n    'the previous state should be returned at alpha zero'\n);
+assert.ok(
+    Math.abs(rendered.lateralPosition - previous.lateralPosition) < 1e-9,
+    'the previous state should be returned at alpha zero'
+);
 
 interpolateVehicleRenderState(previous, current, 1, rendered);
 assert.equal(rendered.distance, current.distance);
-assert.ok(\n    Math.abs(rendered.lateralPosition - current.lateralPosition) < 1e-9,\n    'the latest state should be returned at alpha one'\n);
+assert.ok(
+    Math.abs(rendered.lateralPosition - current.lateralPosition) < 1e-9,
+    'the latest state should be returned at alpha one'
+);
 assert.ok(
     Math.abs(normalizeRenderAngle(rendered.headingAngle - current.headingAngle)) < 1e-9
 );
