@@ -4,6 +4,8 @@ import { CameraRig } from './game/camera-rig';
 import { drawCockpit, drawPlayerCar } from './game/car';
 import { GameState } from './game/core/game-state';
 import { interpolateWorldVehicleState } from './game/rendering/interpolation';
+import { clipPolygonToDepthRange } from './game/rendering/road-projection';
+import type { CameraSpacePoint } from './game/rendering/road-projection';
 import type { WorldVehicleRenderState } from './game/rendering/interpolation';
 import {
     createCarState,
@@ -170,23 +172,6 @@ let currentRoadCondition: RoadCondition = 'asphalt';
 const projectedCar: ScreenPoint = { x: 0, y: 0, perspective: 1 };
 const projectedSceneryLeft: ScreenPoint = { x: 0, y: 0, perspective: 1 };
 const projectedSceneryRight: ScreenPoint = { x: 0, y: 0, perspective: 1 };
-const roadLeftPoints: ScreenPoint[] = [];
-const roadRightPoints: ScreenPoint[] = [];
-const roadCenterPoints: ScreenPoint[] = [];
-const guideLeftPoints: ScreenPoint[] = [];
-const guideRightPoints: ScreenPoint[] = [];
-
-function reusablePoint(points: ScreenPoint[], index: number): ScreenPoint {
-    let point = points[index];
-
-    if (!point) {
-        point = { x: 0, y: 0, perspective: 1 };
-        points[index] = point;
-    }
-
-    return point;
-}
-
 
 function syncVehicleRenderPose(): void {
     previousVehiclePose.x = car.x;
@@ -270,7 +255,7 @@ function currentPalette(): { palette: BiomePalette; biomeId: BiomeId; label: str
  * The road, scenery and car all use this same transform, so the scene rotates
  * around the vehicle as the chase camera follows its heading.
  */
-function projectWorldPoint(worldX: number, worldZ: number, result: ScreenPoint): boolean {
+function worldToCameraPoint(worldX: number, worldZ: number): CameraSpacePoint {
     const pose = cameraRig.pose;
     const deltaX = worldX - pose.x;
     const deltaZ = worldZ - pose.z;
@@ -278,20 +263,27 @@ function projectWorldPoint(worldX: number, worldZ: number, result: ScreenPoint):
     const forwardZ = Math.cos(pose.heading);
     const rightX = Math.cos(pose.heading);
     const rightZ = -Math.sin(pose.heading);
-    const depth = deltaX * forwardX + deltaZ * forwardZ;
 
-    if (depth < MIN_RENDER_DEPTH || depth > MAX_RENDER_DEPTH) {
+    return {
+        lateral: deltaX * rightX + deltaZ * rightZ,
+        depth: deltaX * forwardX + deltaZ * forwardZ
+    };
+}
+
+function projectCameraPoint(point: CameraSpacePoint, result: ScreenPoint): boolean {
+    if (point.depth < MIN_RENDER_DEPTH || point.depth > MAX_RENDER_DEPTH) {
         return false;
     }
 
-    const lateral = deltaX * rightX + deltaZ * rightZ;
     const focal = focalLength();
-
-    result.x = width * 0.5 + lateral * focal / depth;
-    result.y = horizonY() + pose.cameraHeight * focal / depth;
-    result.perspective = focal / depth;
-
+    result.x = width * 0.5 + point.lateral * focal / point.depth;
+    result.y = horizonY() + cameraRig.pose.cameraHeight * focal / point.depth;
+    result.perspective = focal / point.depth;
     return true;
+}
+
+function projectWorldPoint(worldX: number, worldZ: number, result: ScreenPoint): boolean {
+    return projectCameraPoint(worldToCameraPoint(worldX, worldZ), result);
 }
 
 function projectPathOffset(
@@ -545,97 +537,88 @@ function drawScenery(): void {
     }
 }
 
-function drawRoadChunk(chunk: TrackChunk): void {
-    let pointCount = 0;
+function drawRoadRibbon(
+    chunk: TrackChunk,
+    leftOffset: number,
+    rightOffset: number,
+    fillStyle: string
+): void {
+    const leftPoints: CameraSpacePoint[] = [];
+    const rightPoints: CameraSpacePoint[] = [];
 
     for (const sample of chunk.points) {
-        const left = reusablePoint(roadLeftPoints, pointCount);
-        const right = reusablePoint(roadRightPoints, pointCount);
-        const center = reusablePoint(roadCenterPoints, pointCount);
+        const rightX = Math.cos(sample.heading);
+        const rightZ = -Math.sin(sample.heading);
 
-        const projected = projectPathOffset(sample, -chunk.roadHalfWidth, left) &&
-            projectPathOffset(sample, chunk.roadHalfWidth, right) &&
-            projectPathOffset(sample, 0, center);
-
-        if (!projected) continue;
-
-        pointCount += 1;
+        leftPoints.push(worldToCameraPoint(
+            sample.x + rightX * leftOffset,
+            sample.z + rightZ * leftOffset
+        ));
+        rightPoints.push(worldToCameraPoint(
+            sample.x + rightX * rightOffset,
+            sample.z + rightZ * rightOffset
+        ));
     }
 
-    if (pointCount < 2) return;
+    const polygon = clipPolygonToDepthRange(
+        [...leftPoints, ...rightPoints.reverse()],
+        MIN_RENDER_DEPTH,
+        MAX_RENDER_DEPTH
+    );
 
-    // One continuous road ribbon per authored chunk. No repeated lane blocks,
-    // thick edge rails or stacked shoulder meshes.
-    context.beginPath();
-    context.moveTo(roadLeftPoints[0].x, roadLeftPoints[0].y);
+    if (polygon.length < 3) return;
 
-    for (let index = 1; index < pointCount; index += 1) {
-        context.lineTo(roadLeftPoints[index].x, roadLeftPoints[index].y);
-    }
-
-    for (let index = pointCount - 1; index >= 0; index -= 1) {
-        context.lineTo(roadRightPoints[index].x, roadRightPoints[index].y);
-    }
-
-    context.closePath();
-
-    const palette = BIOMES[chunk.biomeId].palette;
-
-    if (chunk.surface === 'ice') {
-        context.fillStyle = blendHex(palette.road, '#9db9c5', 0.34);
-    } else if (chunk.surface === 'gravel') {
-        context.fillStyle = blendHex(palette.road, '#877c6a', 0.22);
-    } else if (chunk.surface === 'mud') {
-        context.fillStyle = blendHex(palette.road, '#66543d', 0.24);
-    } else {
-        context.fillStyle = palette.road;
-    }
-
-    context.fill();
-
-    // A single centre guide gently varies its thickness along the route.
-    // Its outline is built as one ribbon so it has no segmented round-cap blobs.
-    for (let index = 0; index < pointCount; index += 1) {
-        const previous = roadCenterPoints[Math.max(0, index - 1)];
-        const next = roadCenterPoints[Math.min(pointCount - 1, index + 1)];
-        const current = roadCenterPoints[index];
-        const tangentX = next.x - previous.x;
-        const tangentY = next.y - previous.y;
-        const tangentLength = Math.max(0.001, Math.hypot(tangentX, tangentY));
-        const normalX = -tangentY / tangentLength;
-        const normalY = tangentX / tangentLength;
-        const pulse = 0.78 + 0.34 * (0.5 + 0.5 * Math.sin(chunk.points[index].distance * 0.024));
-        const thickness = clamp((0.42 + current.perspective * 0.032) * pulse, 0.55, 2.7);
-        const halfThickness = thickness * 0.5;
-
-        const guideLeft = reusablePoint(guideLeftPoints, index);
-        const guideRight = reusablePoint(guideRightPoints, index);
-
-        guideLeft.x = current.x + normalX * halfThickness;
-        guideLeft.y = current.y + normalY * halfThickness;
-        guideRight.x = current.x - normalX * halfThickness;
-        guideRight.y = current.y - normalY * halfThickness;
-    }
+    const focal = focalLength();
+    const cameraHeight = cameraRig.pose.cameraHeight;
+    const horizon = horizonY();
 
     context.beginPath();
-    context.moveTo(guideLeftPoints[0].x, guideLeftPoints[0].y);
+    polygon.forEach((point, index) => {
+        const x = width * 0.5 + point.lateral * focal / point.depth;
+        const y = horizon + cameraHeight * focal / point.depth;
 
-    for (let index = 1; index < pointCount; index += 1) {
-        context.lineTo(guideLeftPoints[index].x, guideLeftPoints[index].y);
-    }
-
-    for (let index = pointCount - 1; index >= 0; index -= 1) {
-        context.lineTo(guideRightPoints[index].x, guideRightPoints[index].y);
-    }
-
+        if (index === 0) {
+            context.moveTo(x, y);
+        } else {
+            context.lineTo(x, y);
+        }
+    });
     context.closePath();
-    context.fillStyle = 'rgba(238, 235, 211, 0.66)';
+    context.fillStyle = fillStyle;
     context.fill();
 }
 
+function drawRoadChunk(chunk: TrackChunk): void {
+    const palette = BIOMES[chunk.biomeId].palette;
+    const halfWidth = chunk.roadHalfWidth;
+
+    let roadColor = palette.road;
+    if (chunk.surface === 'ice') {
+        roadColor = blendHex(palette.road, '#9db9c5', 0.34);
+    } else if (chunk.surface === 'gravel') {
+        roadColor = blendHex(palette.road, '#877c6a', 0.22);
+    } else if (chunk.surface === 'mud') {
+        roadColor = blendHex(palette.road, '#66543d', 0.24);
+    }
+
+    // Build a continuous shoulder and road ribbon. Clipping the polygon against
+    // the camera near plane prevents sparse track samples from leaving a gap
+    // between the road's nearest projected point and the bottom of the screen.
+    drawRoadRibbon(chunk, -(halfWidth + 1.2), halfWidth + 1.2, palette.shoulder);
+    drawRoadRibbon(chunk, -halfWidth, halfWidth, roadColor);
+
+    // Clear edge bands and a readable centre guide give the road a stable shape
+    // without introducing expensive textures or per-frame geometry allocations.
+    drawRoadRibbon(chunk, -halfWidth + 0.18, -halfWidth + 0.06, palette.edge);
+    drawRoadRibbon(chunk, halfWidth - 0.06, halfWidth - 0.18, palette.edge);
+    drawRoadRibbon(chunk, -0.055, 0.055, palette.laneMarking);
+}
+
 function drawRoad(): void {
-    for (const chunk of world.chunks) {
-        drawRoadChunk(chunk);
+    // Paint distant chunks first so nearer geometry wins at projected overlaps.
+    for (let index = world.chunks.length - 1; index >= 0; index -= 1) {
+        const chunk = world.chunks[index];
+        if (chunk) drawRoadChunk(chunk);
     }
 }
 
