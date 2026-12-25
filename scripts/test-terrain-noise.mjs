@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 
 import {
+    generateTerrainTexturePixels,
     generateTileableNoiseField,
     sampleTileableNoise
 } from '../src/game/rendering/terrain-noise.ts';
@@ -42,6 +43,30 @@ for (const period of [2, 4, 8, 16, 32, 64, 128]) {
         assert.ok(Math.abs(left - right) < 1e-12, 'noise must wrap seamlessly horizontally');
         assert.ok(Math.abs(top - bottom) < 1e-12, 'noise must wrap seamlessly vertically');
     }
+}
+
+
+for (const biomeId of ['desert', 'snow', 'jungle', 'mountain']) {
+    const pixels = generateTerrainTexturePixels(128, biomeId);
+    const luminanceValues = [];
+    let transparentPixels = 0;
+
+    for (let index = 0; index < pixels.length; index += 4) {
+        const red = pixels[index] ?? 0;
+        const green = pixels[index + 1] ?? 0;
+        const blue = pixels[index + 2] ?? 0;
+        const alpha = pixels[index + 3] ?? 0;
+
+        luminanceValues.push(0.2126 * red + 0.7152 * green + 0.0722 * blue);
+        if (alpha < 220) transparentPixels += 1;
+    }
+
+    const luminanceRange = Math.max(...luminanceValues) - Math.min(...luminanceValues);
+    assert.ok(
+        luminanceRange > 35,
+        `${biomeId} texture needs strong enough contrast to be visible over flat terrain`
+    );
+    assert.equal(transparentPixels, 0, `${biomeId} albedo texture should not be nearly transparent`);
 }
 
 assert.throws(() => generateTileableNoiseField(8, seed), RangeError);
