@@ -6,6 +6,10 @@ const SAMPLE_COUNT = 16;
 const TRANSITION_REGION_SALT = 0x6b8b4567;
 const PIECE_STREAM_SALT = 0x02e5be93;
 
+function normalizeAngle(angle: number): number {
+    return Math.atan2(Math.sin(angle), Math.cos(angle));
+}
+
 function emptyChunk(): TrackChunk {
     return {
         index: -1,
@@ -193,10 +197,15 @@ export class TrackGenerator {
             const worldZ = startZ - localX * sinHeading + localZ * cosHeading;
             this.distance += Math.hypot(worldX - previousWorldX, worldZ - previousWorldZ);
 
+            const swayDerivative = piece.sway * (
+                Math.PI * Math.cos(Math.PI * t) * Math.sin(2 * Math.PI * t) +
+                2 * Math.PI * Math.sin(Math.PI * t) * Math.cos(2 * Math.PI * t)
+            );
             const tangentX =
                 3 * inverseSquared * (p1x - p0x) +
                 6 * inverse * t * (p2x - p1x) +
-                3 * tSquared * (p3x - p2x);
+                3 * tSquared * (p3x - p2x) +
+                swayDerivative;
 
             const tangentZ =
                 3 * inverseSquared * (p1z - p0z) +
@@ -219,7 +228,7 @@ export class TrackGenerator {
         const exitAngle = Math.atan2(p3x - p2x, p3z - p2z);
         this.anchorX = previousWorldX;
         this.anchorZ = previousWorldZ;
-        this.heading += exitAngle;
+        this.heading = normalizeAngle(this.heading + exitAngle);
 
         chunk.startDistance = startDistance;
         chunk.endDistance = this.distance;
