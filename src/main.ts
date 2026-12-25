@@ -2,6 +2,8 @@ import { getCameraLabel, nextCameraMode } from './game/camera';
 import type { CameraMode } from './game/camera';
 import { drawCockpit, drawPlayerCar } from './game/car';
 import { GameState } from './game/core/game-state';
+import { interpolateVehicleRenderState } from './game/rendering/interpolation';
+import type { VehicleRenderState } from './game/rendering/interpolation';
 import {
     accelerateTowards,
     createCarState,
@@ -66,7 +68,6 @@ const FIXED_STEP = 1 / 60;
 const MAX_FRAME_DELTA = 0.1;
 const MAX_STEPS_PER_FRAME = 6;
 const MAX_PIXEL_RATIO = 1.5;
-const LOOK_BEHIND_DISTANCE = 260;
 const LOOK_AHEAD_DISTANCE = 1000;
 const ROAD_HALF_WIDTH_REFERENCE = 7.6;
 
@@ -125,6 +126,18 @@ const gameState = new GameState();
 let car = createCarState(world.sampleAt(0)?.heading ?? 0);
 let cameraMode: CameraMode = 'chase';
 
+const previousVehicleState: VehicleRenderState = {
+    distance: car.distance,
+    lateralPosition: car.lateralPosition,
+    headingAngle: car.headingAngle
+};
+const interpolatedVehicleState: VehicleRenderState = {
+    distance: car.distance,
+    lateralPosition: car.lateralPosition,
+    headingAngle: car.headingAngle
+};
+let renderDistance = car.distance;
+
 let width = 0;
 let height = 0;
 let pixelRatio = 1;
@@ -171,8 +184,29 @@ function currentChunk(): TrackChunk | null {
     return world.chunkAt(car.distance);
 }
 
+function syncVehicleRenderState(): void {
+    previousVehicleState.distance = car.distance;
+    previousVehicleState.lateralPosition = car.lateralPosition;
+    previousVehicleState.headingAngle = car.headingAngle;
+
+    interpolatedVehicleState.distance = car.distance;
+    interpolatedVehicleState.lateralPosition = car.lateralPosition;
+    interpolatedVehicleState.headingAngle = car.headingAngle;
+    renderDistance = car.distance;
+}
+
+function updateVehicleRenderState(alpha: number): void {
+    interpolateVehicleRenderState(
+        previousVehicleState,
+        car,
+        alpha,
+        interpolatedVehicleState
+    );
+    renderDistance = interpolatedVehicleState.distance;
+}
+
 function prepareRenderState(): void {
-    const anchor = world.sampleAt(car.distance);
+    const anchor = world.sampleAt(renderDistance);
 
     if (anchor) {
         renderAnchor.distance = anchor.distance;
@@ -181,11 +215,11 @@ function prepareRenderState(): void {
         renderAnchor.heading = anchor.heading;
     }
 
-    renderChunk = world.chunkAt(car.distance);
+    renderChunk = world.chunkAt(renderDistance);
 }
 
 function currentPalette(): { palette: BiomePalette; biomeId: BiomeId; label: string } {
-    const blend = world.biomeAt(car.distance);
+    const blend = world.biomeAt(renderDistance);
 
     if (!blend.previous || blend.progress >= 1) {
         return {
@@ -216,18 +250,15 @@ function projectPoint(
     lateralOffset: number,
     result: ScreenPoint
 ): boolean {
-    const relativeDistance = sample.distance - car.distance;
+    const relativeDistance = sample.distance - renderDistance;
 
-    if (
-        relativeDistance < -LOOK_BEHIND_DISTANCE ||
-        relativeDistance > LOOK_AHEAD_DISTANCE
-    ) {
+    // Road points behind the player must never be projected. The previous
+    // negative-distance perspective expanded the road past the bottom edge.
+    if (relativeDistance < -0.01 || relativeDistance > LOOK_AHEAD_DISTANCE) {
         return false;
     }
 
-    const perspective = relativeDistance >= 0
-        ? 1 / (1 + relativeDistance / 260)
-        : 1 + Math.min(-relativeDistance / 300, 0.62);
+    const perspective = 1 / (1 + relativeDistance / 260);
 
     const referenceWidth = renderChunk?.roadHalfWidth ?? ROAD_HALF_WIDTH_REFERENCE;
     const pixelsPerWorldUnit = (width * 0.31) / referenceWidth;
@@ -567,25 +598,30 @@ function drawRoadSlice(
 }
 
 function drawRoad(): void {
-    let previousPoint: PathSample | null = null;
-    let previousChunk: TrackChunk | null = null;
+    const firstPoint = world.sampleAt(renderDistance);
+    const firstChunk = world.chunkAt(renderDistance);
+
+    if (!firstPoint || !firstChunk) return;
+
+    // Clip all road fills and markings to the visible driving surface.
+    // This also prevents near-camera geometry from painting outside the canvas.
+    context.save();
+    context.beginPath();
+    context.rect(0, horizonY(), width, height - horizonY());
+    context.clip();
+
+    let previousPoint: PathSample = firstPoint;
+    let previousChunk: TrackChunk = firstChunk;
+    const farDistance = renderDistance + LOOK_AHEAD_DISTANCE;
 
     for (const chunk of world.chunks) {
+        if (chunk.startDistance > farDistance) break;
+
         for (const point of chunk.points) {
-            const relativeDistance = point.distance - car.distance;
+            if (point.distance <= renderDistance + 0.01) continue;
+            if (point.distance > farDistance) break;
 
-            if (
-                relativeDistance < -LOOK_BEHIND_DISTANCE ||
-                relativeDistance > LOOK_AHEAD_DISTANCE
-            ) {
-                continue;
-            }
-
-            if (
-                previousPoint &&
-                previousChunk &&
-                point.distance > previousPoint.distance + 0.01
-            ) {
+            if (point.distance > previousPoint.distance + 0.01) {
                 drawRoadSlice(
                     previousPoint,
                     point,
@@ -600,15 +636,23 @@ function drawRoad(): void {
             previousChunk = chunk;
         }
     }
+
+    context.restore();
 }
 
 function drawRoadDust(): void {
     const chunk = renderChunk;
 
-    if (!chunk || car.lateralPosition < 0.8 && car.lateralPosition > -0.8) return;
+    if (
+        !chunk ||
+        interpolatedVehicleState.lateralPosition < 0.8 &&
+        interpolatedVehicleState.lateralPosition > -0.8
+    ) {
+        return;
+    }
 
     const screenX = width * 0.5 +
-        car.lateralPosition * width * 0.31;
+        interpolatedVehicleState.lateralPosition * width * 0.31;
     const baseY = carScreenY() + 24;
 
     context.fillStyle = chunk.biomeId === 'snow'
@@ -630,10 +674,10 @@ function drawVehicle(): void {
     const chunk = renderChunk;
     const roadHalfWidth = chunk?.roadHalfWidth ?? ROAD_HALF_WIDTH_REFERENCE;
     const roadHalfPixels = width * 0.31 * (roadHalfWidth / ROAD_HALF_WIDTH_REFERENCE);
-    const carX = width * 0.5 + car.lateralPosition * roadHalfPixels;
+    const carX = width * 0.5 + interpolatedVehicleState.lateralPosition * roadHalfPixels;
 
     if (cameraMode === 'cockpit') {
-        drawCockpit(context, width, height, car.headingAngle);
+        drawCockpit(context, width, height, interpolatedVehicleState.headingAngle);
         return;
     }
 
@@ -643,7 +687,7 @@ function drawVehicle(): void {
         carX,
         carScreenY(),
         carWidth,
-        car.headingAngle
+        interpolatedVehicleState.headingAngle
     );
 }
 
@@ -709,6 +753,7 @@ function restartRun(): void {
     currentRoadCondition = 'asphalt';
     world.reset(worldSeed);
     car = createCarState(world.sampleAt(0)?.heading ?? 0);
+    syncVehicleRenderState();
     elapsedSeconds = 0;
     accumulator = 0;
     lastFrameTime = 0;
@@ -725,6 +770,10 @@ function getSteeringInput(): -1 | 0 | 1 {
 }
 
 function simulate(deltaTime: number): void {
+    previousVehicleState.distance = car.distance;
+    previousVehicleState.lateralPosition = car.lateralPosition;
+    previousVehicleState.headingAngle = car.headingAngle;
+
     const chunk = currentChunk();
     const road = world.sampleAt(car.distance);
 
@@ -840,6 +889,10 @@ function frame(timestamp: number): void {
         }
 
         if (steps >= MAX_STEPS_PER_FRAME) accumulator = 0;
+
+        // Render between the previous and current fixed-step states. This
+        // removes visible stepping on 90/120/144 Hz displays without changing physics.
+        updateVehicleRenderState(accumulator / FIXED_STEP);
         render();
     }
 
@@ -868,6 +921,7 @@ document.addEventListener('visibilitychange', () => {
     lastFrameTime = 0;
     accumulator = 0;
     resetInput();
+    syncVehicleRenderState();
 
     if (!document.hidden && gameState.isRunning) {
         render();
