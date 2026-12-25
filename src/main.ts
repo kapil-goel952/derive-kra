@@ -162,17 +162,29 @@ function carScreenY(): number {
     return height * 0.77;
 }
 
-function playerPathPoint(): PathSample {
-    return world.sampleAt(car.distance) ?? {
-        distance: car.distance,
-        x: 0,
-        z: car.distance,
-        heading: car.worldHeading
-    };
-}
+let renderAnchor: PathSample = {
+    distance: 0,
+    x: 0,
+    z: 0,
+    heading: 0
+};
+let renderChunk: TrackChunk | null = null;
 
 function currentChunk(): TrackChunk | null {
     return world.chunkAt(car.distance);
+}
+
+function prepareRenderState(): void {
+    const anchor = world.sampleAt(car.distance);
+
+    if (anchor) {
+        renderAnchor.distance = anchor.distance;
+        renderAnchor.x = anchor.x;
+        renderAnchor.z = anchor.z;
+        renderAnchor.heading = anchor.heading;
+    }
+
+    renderChunk = world.chunkAt(car.distance);
 }
 
 function currentPalette(): { palette: BiomePalette; biomeId: BiomeId; label: string } {
@@ -197,31 +209,38 @@ function currentPalette(): { palette: BiomePalette; biomeId: BiomeId; label: str
     };
 }
 
-function projectPoint(sample: PathSample, lateralOffset = 0): ScreenPoint | null {
+const projectedStart: ScreenPoint = { x: 0, y: 0, perspective: 1 };
+const projectedEnd: ScreenPoint = { x: 0, y: 0, perspective: 1 };
+const projectedLeft: ScreenPoint = { x: 0, y: 0, perspective: 1 };
+const projectedRight: ScreenPoint = { x: 0, y: 0, perspective: 1 };
+
+function projectPoint(
+    sample: PathSample,
+    lateralOffset: number,
+    result: ScreenPoint
+): boolean {
     const relativeDistance = sample.distance - car.distance;
 
     if (
         relativeDistance < -LOOK_BEHIND_DISTANCE ||
         relativeDistance > LOOK_AHEAD_DISTANCE
     ) {
-        return null;
+        return false;
     }
 
     const perspective = relativeDistance >= 0
         ? 1 / (1 + relativeDistance / 260)
         : 1 + Math.min(-relativeDistance / 300, 0.62);
 
-    const anchor = playerPathPoint();
-    const current = currentChunk();
-    const referenceWidth = current?.roadHalfWidth ?? ROAD_HALF_WIDTH_REFERENCE;
+    const referenceWidth = renderChunk?.roadHalfWidth ?? ROAD_HALF_WIDTH_REFERENCE;
     const pixelsPerWorldUnit = (width * 0.31) / referenceWidth;
 
-    return {
-        x: width * 0.5 +
-            (sample.x + lateralOffset - anchor.x) * pixelsPerWorldUnit * perspective,
-        y: horizonY() + (carScreenY() - horizonY()) * perspective,
-        perspective
-    };
+    result.x = width * 0.5 +
+        (sample.x + lateralOffset - renderAnchor.x) * pixelsPerWorldUnit * perspective;
+    result.y = horizonY() + (carScreenY() - horizonY()) * perspective;
+    result.perspective = perspective;
+
+    return true;
 }
 
 function drawSkyAndTerrain(palette: BiomePalette, biomeId: BiomeId): void {
@@ -438,27 +457,27 @@ function drawScenery(): void {
 
         if (!sample) continue;
 
-        const leftPoint = projectPoint(sample, -(chunk.roadHalfWidth + 5.5));
-        const rightPoint = projectPoint(sample, chunk.roadHalfWidth + 5.5);
+        const hasLeft = projectPoint(sample, -(chunk.roadHalfWidth + 5.5), projectedLeft);
+        const hasRight = projectPoint(sample, chunk.roadHalfWidth + 5.5, projectedRight);
 
-        if (leftPoint && leftPoint.y > horizonY() - 30) {
+        if (hasLeft && projectedLeft.y > horizonY() - 30) {
             drawSceneryProp(
                 chunk.scenery,
                 chunk.biomeId,
-                leftPoint.x,
-                leftPoint.y,
-                leftPoint.perspective,
+                projectedLeft.x,
+                projectedLeft.y,
+                projectedLeft.perspective,
                 chunk.seed
             );
         }
 
-        if (rightPoint && rightPoint.y > horizonY() - 30) {
+        if (hasRight && projectedRight.y > horizonY() - 30) {
             drawSceneryProp(
                 chunk.scenery,
                 chunk.biomeId,
-                rightPoint.x,
-                rightPoint.y,
-                rightPoint.perspective,
+                projectedRight.x,
+                projectedRight.y,
+                projectedRight.perspective,
                 chunk.seed + 3
             );
         }
@@ -473,32 +492,32 @@ function drawRoadSlice(
     palette: BiomePalette,
     surface: TrackChunk['surface']
 ): void {
-    const startPoint = projectPoint(start);
-    const endPoint = projectPoint(end);
+    const hasStart = projectPoint(start, 0, projectedStart);
+    const hasEnd = projectPoint(end, 0, projectedEnd);
 
-    if (!startPoint || !endPoint) return;
-    if (startPoint.y < horizonY() - 10 && endPoint.y < horizonY() - 10) return;
+    if (!hasStart || !hasEnd) return;
+    if (projectedStart.y < horizonY() - 10 && projectedEnd.y < horizonY() - 10) return;
 
     const pixelsPerWorldUnit = (width * 0.31) / ROAD_HALF_WIDTH_REFERENCE;
-    const startHalf = startHalfWidth * pixelsPerWorldUnit * startPoint.perspective;
-    const endHalf = endHalfWidth * pixelsPerWorldUnit * endPoint.perspective;
+    const startHalf = startHalfWidth * pixelsPerWorldUnit * projectedStart.perspective;
+    const endHalf = endHalfWidth * pixelsPerWorldUnit * projectedEnd.perspective;
     const shoulderExtra = 1.35 * pixelsPerWorldUnit;
-    const middleX = (startPoint.x + endPoint.x) * 0.5;
+    const middleX = (projectedStart.x + projectedEnd.x) * 0.5;
 
     context.beginPath();
-    context.moveTo(startPoint.x - startHalf - shoulderExtra, startPoint.y);
-    context.lineTo(endPoint.x - endHalf - shoulderExtra, endPoint.y);
-    context.lineTo(endPoint.x + endHalf + shoulderExtra, endPoint.y);
-    context.lineTo(startPoint.x + startHalf + shoulderExtra, startPoint.y);
+    context.moveTo(projectedStart.x - startHalf - shoulderExtra, projectedStart.y);
+    context.lineTo(projectedEnd.x - endHalf - shoulderExtra, projectedEnd.y);
+    context.lineTo(projectedEnd.x + endHalf + shoulderExtra, projectedEnd.y);
+    context.lineTo(projectedStart.x + startHalf + shoulderExtra, projectedStart.y);
     context.closePath();
     context.fillStyle = palette.shoulder;
     context.fill();
 
     context.beginPath();
-    context.moveTo(startPoint.x - startHalf, startPoint.y);
-    context.lineTo(endPoint.x - endHalf, endPoint.y);
-    context.lineTo(endPoint.x + endHalf, endPoint.y);
-    context.lineTo(startPoint.x + startHalf, startPoint.y);
+    context.moveTo(projectedStart.x - startHalf, projectedStart.y);
+    context.lineTo(projectedEnd.x - endHalf, projectedEnd.y);
+    context.lineTo(projectedEnd.x + endHalf, projectedEnd.y);
+    context.lineTo(projectedStart.x + startHalf, projectedStart.y);
     context.closePath();
 
     if (surface === 'ice') {
@@ -514,28 +533,28 @@ function drawRoadSlice(
     context.fill();
 
     context.strokeStyle = palette.edge;
-    context.lineWidth = 1.4 + endPoint.perspective * 2.4;
+    context.lineWidth = 1.4 + projectedEnd.perspective * 2.4;
     context.beginPath();
-    context.moveTo(startPoint.x - startHalf, startPoint.y);
-    context.lineTo(endPoint.x - endHalf, endPoint.y);
-    context.moveTo(startPoint.x + startHalf, startPoint.y);
-    context.lineTo(endPoint.x + endHalf, endPoint.y);
+    context.moveTo(projectedStart.x - startHalf, projectedStart.y);
+    context.lineTo(projectedEnd.x - endHalf, projectedEnd.y);
+    context.moveTo(projectedStart.x + startHalf, projectedStart.y);
+    context.lineTo(projectedEnd.x + endHalf, projectedEnd.y);
     context.stroke();
 
     const dashIndex = Math.floor(((start.distance + end.distance) * 0.5) / 23);
     if (dashIndex % 2 !== 0) return;
 
     context.strokeStyle = palette.laneMarking;
-    context.lineWidth = 0.8 + endPoint.perspective * 1.4;
+    context.lineWidth = 0.8 + projectedEnd.perspective * 1.4;
 
     for (let lane = 1; lane <= 2; lane += 1) {
         const ratio = -1 + (lane * 2) / 3;
-        const startX = startPoint.x + startHalf * ratio;
-        const endX = endPoint.x + endHalf * ratio;
+        const startX = projectedStart.x + startHalf * ratio;
+        const endX = projectedEnd.x + endHalf * ratio;
 
         context.beginPath();
-        context.moveTo(startX, startPoint.y);
-        context.lineTo(endX, endPoint.y);
+        context.moveTo(startX, projectedStart.y);
+        context.lineTo(endX, projectedEnd.y);
         context.stroke();
     }
 
@@ -544,8 +563,8 @@ function drawRoadSlice(
         context.strokeStyle = 'rgba(225, 246, 255, 0.24)';
         context.lineWidth = 1;
         context.beginPath();
-        context.moveTo(middleX - 6, (startPoint.y + endPoint.y) * 0.5);
-        context.lineTo(middleX + 6, (startPoint.y + endPoint.y) * 0.5);
+        context.moveTo(middleX - 6, (projectedStart.y + projectedEnd.y) * 0.5);
+        context.lineTo(middleX + 6, (projectedStart.y + projectedEnd.y) * 0.5);
         context.stroke();
     }
 }
@@ -587,7 +606,7 @@ function drawRoad(): void {
 }
 
 function drawRoadDust(): void {
-    const chunk = currentChunk();
+    const chunk = renderChunk;
 
     if (!chunk || car.lateralPosition < 0.8 && car.lateralPosition > -0.8) return;
 
@@ -611,7 +630,7 @@ function drawRoadDust(): void {
 }
 
 function drawVehicle(): void {
-    const chunk = currentChunk();
+    const chunk = renderChunk;
     const roadHalfWidth = chunk?.roadHalfWidth ?? ROAD_HALF_WIDTH_REFERENCE;
     const roadHalfPixels = width * 0.31 * (roadHalfWidth / ROAD_HALF_WIDTH_REFERENCE);
     const carX = width * 0.5 + car.lateralPosition * roadHalfPixels;
@@ -654,6 +673,7 @@ function updateHud(): void {
 }
 
 function render(): void {
+    prepareRenderState();
     const environment = currentPalette();
 
     context.clearRect(0, 0, width, height);
