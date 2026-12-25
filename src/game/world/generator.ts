@@ -18,6 +18,9 @@ function emptyChunk(): TrackChunk {
         definitionId: '',
         surface: 'asphalt',
         scenery: 'canyon',
+        scenerySockets: [],
+        trafficSockets: [],
+        obstacleSockets: [],
         roadHalfWidth: 7.6,
         startDistance: 0,
         endDistance: 0,
@@ -103,6 +106,9 @@ export class TrackGenerator {
         chunk.definitionId = piece.id;
         chunk.surface = piece.surface;
         chunk.scenery = piece.scenery;
+        chunk.scenerySockets = piece.scenerySockets ?? [];
+        chunk.trafficSockets = piece.trafficSockets ?? [];
+        chunk.obstacleSockets = piece.obstacleSockets ?? [];
         chunk.roadHalfWidth = piece.roadHalfWidth;
         chunk.seed = deriveSeed(this.worldSeed, this.nextChunkIndex + 0x1f123bb5);
 
