@@ -1,16 +1,13 @@
+import { getCameraLabel, nextCameraMode } from './game/camera';
+import type { CameraMode } from './game/camera';
 import { drawCockpit, drawPlayerCar } from './game/car';
-import {
-    getCameraLabel,
-    nextCameraMode,
-    type CameraMode
-} from './game/camera';
 import { GameState } from './game/core/game-state';
 import {
     accelerateTowards,
     createCarState,
-    updateCarPhysics,
-    type RoadCondition
+    updateCarPhysics
 } from './game/vehicle/arcade-physics';
+import type { RoadCondition } from './game/vehicle/arcade-physics';
 import { BIOMES } from './game/world/biomes';
 import { TrackWorld } from './game/world/track-world';
 import type { BiomeId, BiomePalette, PathSample, TrackChunk } from './game/world/types';
@@ -162,7 +159,7 @@ function carScreenY(): number {
     return height * 0.77;
 }
 
-let renderAnchor: PathSample = {
+const renderAnchor: PathSample = {
     distance: 0,
     x: 0,
     z: 0,
