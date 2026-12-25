@@ -3,11 +3,11 @@ import type { BiomeId } from '../world/types';
 const OCTAVE_PERIODS = [2, 4, 8, 16, 32, 64, 128] as const;
 const OCTAVE_WEIGHTS = [1, 0.62, 0.38, 0.23, 0.14, 0.085, 0.05] as const;
 
-const TERRAIN_TINTS: Readonly<Record<BiomeId, readonly [number, number, number]>> = {
-    desert: [112, 68, 39],
-    snow: [75, 102, 119],
-    jungle: [34, 68, 39],
-    mountain: [72, 72, 66]
+const TERRAIN_BASE_COLORS: Readonly<Record<BiomeId, readonly [number, number, number]>> = {
+    desert: [207, 122, 60],
+    snow: [190, 215, 229],
+    jungle: [79, 116, 60],
+    mountain: [136, 132, 113]
 };
 
 const TERRAIN_SEEDS: Readonly<Record<BiomeId, number>> = {
@@ -16,6 +16,10 @@ const TERRAIN_SEEDS: Readonly<Record<BiomeId, number>> = {
     jungle: 0x73b9a41,
     mountain: 0x1d4e6f7
 };
+
+function clamp(value: number, minimum: number, maximum: number): number {
+    return Math.max(minimum, Math.min(maximum, value));
+}
 
 function positiveModulo(value: number, modulus: number): number {
     return ((value % modulus) + modulus) % modulus;
@@ -63,10 +67,7 @@ export function sampleTileableNoise(
     return top + (bottom - top) * blendY;
 }
 
-/**
- * Creates a deterministic, seamless fractal-noise tile. This is generated
- * once per biome and cached by the renderer, never recalculated per frame.
- */
+/** Deterministic multi-scale fractal noise, normalized to the 0..1 range. */
 export function generateTileableNoiseField(size: number, seed: number): Float32Array {
     if (!Number.isInteger(size) || size < 16) {
         throw new RangeError('Noise texture size must be an integer of at least 16 pixels.');
@@ -103,7 +104,42 @@ export function generateTileableNoiseField(size: number, seed: number): Float32A
     return field;
 }
 
-/** Build one small repeating RGBA texture for a biome; caller caches the pattern. */
+/**
+ * Converts noise into a visibly varied biome albedo tile. A separate
+ * deterministic fine-grain signal prevents the surface from looking airbrushed.
+ */
+export function generateTerrainTexturePixels(
+    size: number,
+    biomeId: BiomeId,
+    seed = TERRAIN_SEEDS[biomeId]
+): Uint8ClampedArray {
+    const field = generateTileableNoiseField(size, seed);
+    const [baseRed, baseGreen, baseBlue] = TERRAIN_BASE_COLORS[biomeId];
+    const pixels = new Uint8ClampedArray(size * size * 4);
+
+    for (let y = 0; y < size; y += 1) {
+        for (let x = 0; x < size; x += 1) {
+            const index = y * size + x;
+            const noise = field[index] ?? 0.5;
+            const grain = hashGridPoint(x, y, (seed ^ 0xa511e9b3) >>> 0) - 0.5;
+            const broadContrast = (noise - 0.5) * 0.92;
+            const fineContrast = grain * 0.2;
+            const brightness = clamp(0.94 + broadContrast + fineContrast, 0.56, 1.34);
+            const hueVariation = (noise - 0.5) * 10 + grain * 7;
+            const pixel = index * 4;
+
+            pixels[pixel] = clamp(Math.round(baseRed * brightness + hueVariation), 0, 255);
+            pixels[pixel + 1] = clamp(Math.round(baseGreen * brightness + hueVariation * 0.55), 0, 255);
+            pixels[pixel + 2] = clamp(Math.round(baseBlue * brightness - hueVariation * 0.35), 0, 255);
+            // The texture is an actual albedo layer, not a faint transparent tint.
+            pixels[pixel + 3] = 238;
+        }
+    }
+
+    return pixels;
+}
+
+/** Create a cached biome surface pattern. Call once at startup, not per frame. */
 export function createTerrainNoisePattern(
     targetContext: CanvasRenderingContext2D,
     biomeId: BiomeId,
@@ -116,21 +152,9 @@ export function createTerrainNoisePattern(
     const textureContext = canvas.getContext('2d', { alpha: true });
     if (!textureContext) return null;
 
-    const field = generateTileableNoiseField(size, TERRAIN_SEEDS[biomeId]);
-    const [red, green, blue] = TERRAIN_TINTS[biomeId];
     const image = textureContext.createImageData(size, size);
-
-    for (let index = 0; index < field.length; index += 1) {
-        const noise = field[index] ?? 0.5;
-        const brightness = 0.68 + noise * 0.62;
-        const pixel = index * 4;
-
-        image.data[pixel] = Math.min(255, Math.round(red * brightness));
-        image.data[pixel + 1] = Math.min(255, Math.round(green * brightness));
-        image.data[pixel + 2] = Math.min(255, Math.round(blue * brightness));
-        image.data[pixel + 3] = Math.round(34 + noise * 44);
-    }
-
+    image.data.set(generateTerrainTexturePixels(size, biomeId));
     textureContext.putImageData(image, 0, 0);
+
     return targetContext.createPattern(canvas, 'repeat');
 }
