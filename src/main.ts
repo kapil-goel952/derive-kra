@@ -609,8 +609,8 @@ function drawRoadChunk(chunk: TrackChunk): void {
 
     // Clear edge bands and a readable centre guide give the road a stable shape
     // without introducing expensive textures or per-frame geometry allocations.
-    drawRoadRibbon(chunk, -halfWidth + 0.18, -halfWidth + 0.06, palette.edge);
-    drawRoadRibbon(chunk, halfWidth - 0.06, halfWidth - 0.18, palette.edge);
+    drawRoadRibbon(chunk, -halfWidth + 0.06, -halfWidth + 0.18, palette.edge);
+    drawRoadRibbon(chunk, halfWidth - 0.18, halfWidth - 0.06, palette.edge);
     drawRoadRibbon(chunk, -0.055, 0.055, palette.laneMarking);
 }
 
