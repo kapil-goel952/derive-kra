@@ -159,7 +159,6 @@ let pixelRatio = 1;
 let lastFrameTime = 0;
 let accumulator = 0;
 let animationFrame = 0;
-let elapsedSeconds = 0;
 let keyboardLeft = false;
 let keyboardRight = false;
 let keyboardThrottle = false;
@@ -732,7 +731,6 @@ function restartRun(): void {
     car.yawRate = 0;
     car.offRoadTime = 0;
 
-    elapsedSeconds = 0;
     accumulator = 0;
     lastFrameTime = 0;
     overlay.hidden = true;
@@ -796,8 +794,6 @@ function simulate(deltaTime: number): void {
         endRun('off-road');
         return;
     }
-
-    elapsedSeconds += deltaTime;
 
     world.update(car.distance);
 }
