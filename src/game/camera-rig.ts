@@ -1,0 +1,83 @@
+import type { CameraMode } from './camera';
+import { normalizeAngle } from './game/vehicle/arcade-physics';
+
+export interface CameraPose {
+    x: number;
+    z: number;
+    heading: number;
+    followDistance: number;
+    cameraHeight: number;
+}
+
+export class CameraRig {
+    readonly pose: CameraPose = {
+        x: 0,
+        z: -17,
+        heading: 0,
+        followDistance: 17,
+        cameraHeight: 7.8
+    };
+
+    private initialized = false;
+
+    reset(carX: number, carZ: number, carHeading: number, mode: CameraMode): void {
+        this.pose.heading = normalizeAngle(carHeading);
+        this.pose.followDistance = mode === 'chase' ? 17 : 3.8;
+        this.pose.cameraHeight = mode === 'chase' ? 7.8 : 2.8;
+
+        const forwardX = Math.sin(this.pose.heading);
+        const forwardZ = Math.cos(this.pose.heading);
+
+        this.pose.x = carX - forwardX * this.pose.followDistance;
+        this.pose.z = carZ - forwardZ * this.pose.followDistance;
+        this.initialized = true;
+    }
+
+    update(
+        carX: number,
+        carZ: number,
+        carHeading: number,
+        speedMph: number,
+        mode: CameraMode,
+        deltaTime: number
+    ): void {
+        const dt = Math.max(0, Math.min(deltaTime, 0.05));
+
+        if (!this.initialized) {
+            this.reset(carX, carZ, carHeading, mode);
+            return;
+        }
+
+        const speedFactor = Math.max(0.65, Math.min(1.4, speedMph / 105));
+        const headingResponse = mode === 'chase'
+            ? 3.2 + speedFactor * 0.9
+            : 8.5;
+        const positionResponse = mode === 'chase'
+            ? 5.5 + speedFactor * 1.1
+            : 11;
+        const viewResponse = 7;
+
+        const headingDelta = normalizeAngle(carHeading - this.pose.heading);
+        this.pose.heading = normalizeAngle(
+            this.pose.heading + headingDelta * (1 - Math.exp(-headingResponse * dt))
+        );
+
+        const desiredDistance = mode === 'chase' ? 17 : 3.8;
+        const desiredHeight = mode === 'chase' ? 7.8 : 2.8;
+        const viewBlend = 1 - Math.exp(-viewResponse * dt);
+
+        this.pose.followDistance += (desiredDistance - this.pose.followDistance) * viewBlend;
+        this.pose.cameraHeight += (desiredHeight - this.pose.cameraHeight) * viewBlend;
+
+        // The camera remains behind its own smoothed heading. This keeps the
+        // vehicle near the screen centre while the scenery turns naturally around it.
+        const forwardX = Math.sin(this.pose.heading);
+        const forwardZ = Math.cos(this.pose.heading);
+        const targetX = carX - forwardX * this.pose.followDistance;
+        const targetZ = carZ - forwardZ * this.pose.followDistance;
+        const positionBlend = 1 - Math.exp(-positionResponse * dt);
+
+        this.pose.x += (targetX - this.pose.x) * positionBlend;
+        this.pose.z += (targetZ - this.pose.z) * positionBlend;
+    }
+}
