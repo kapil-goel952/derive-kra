@@ -234,8 +234,7 @@ function currentPalette(): { palette: BiomePalette; biomeId: BiomeId } {
 
     return {
         palette: blendPalette(blend.previous.palette, blend.current.palette, blend.progress),
-        biomeId: blend.progress < 0.5 ? blend.previous.id : blend.current.id,
-        label: blend.previous.name + ' → ' + blend.current.name
+        biomeId: blend.progress < 0.5 ? blend.previous.id : blend.current.id
     };
 }
 
