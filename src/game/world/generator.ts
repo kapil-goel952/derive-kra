@@ -218,7 +218,7 @@ export class TrackGenerator {
                 6 * inverse * t * (p2z - p1z) +
                 3 * tSquared * (p3z - p2z);
 
-            const sampleHeading = this.heading + Math.atan2(tangentX, tangentZ);
+            const sampleHeading = normalizeAngle(this.heading + Math.atan2(tangentX, tangentZ));
 
             writePoint(points, index, {
                 distance: this.distance,
