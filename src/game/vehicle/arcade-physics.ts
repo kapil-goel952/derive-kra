@@ -7,6 +7,8 @@ export interface CarState {
     lateralVelocity: number;
     worldHeading: number;
     headingAngle: number;
+    steeringAngle: number;
+    yawRate: number;
     offRoadTime: number;
 }
 
@@ -24,23 +26,31 @@ export interface PhysicsResult {
 
 const SURFACE_GRIP: Readonly<Record<SurfaceType, number>> = {
     asphalt: 1,
-    gravel: 0.78,
-    ice: 0.38,
-    mud: 0.62
+    gravel: 0.82,
+    ice: 0.46,
+    mud: 0.68
 };
 
-const STEERING_YAW_RATE = 0.4;
-const LATERAL_RESPONSE = 4.2;
+const MAX_STEERING_ANGLE = 0.42;
+const STEERING_RESPONSE = 11;
+const STEERING_RETURN = 15;
+const MAX_YAW_RATE = 0.92;
+const YAW_RESPONSE = 9;
+const LATERAL_ACCELERATION = 3.1;
+const LATERAL_DAMPING: Readonly<Record<SurfaceType, number>> = {
+    asphalt: 5.8,
+    gravel: 4.1,
+    ice: 1.55,
+    mud: 2.9
+};
 const SAFE_FOOTPRINT_LIMIT = 0.86;
 const HARD_FOOTPRINT_LIMIT = 1.14;
 const RECOVERY_GRACE_SECONDS = 0.62;
 const CAR_HALF_WIDTH_RATIO = 0.2;
 const FRONT_AXLE_RATIO = 0.34;
 
-function normalizeAngle(angle: number): number {
-    while (angle > Math.PI) angle -= Math.PI * 2;
-    while (angle < -Math.PI) angle += Math.PI * 2;
-    return angle;
+export function normalizeAngle(angle: number): number {
+    return Math.atan2(Math.sin(angle), Math.cos(angle));
 }
 
 export function createCarState(initialRoadHeading = 0): CarState {
@@ -51,6 +61,8 @@ export function createCarState(initialRoadHeading = 0): CarState {
         lateralVelocity: 0,
         worldHeading: initialRoadHeading,
         headingAngle: 0,
+        steeringAngle: 0,
+        yawRate: 0,
         offRoadTime: 0
     };
 }
@@ -65,25 +77,33 @@ export function updateCarPhysics(
 ): PhysicsResult {
     const dt = Math.max(0, Math.min(deltaTime, 0.05));
     const grip = SURFACE_GRIP[surface];
-    const speedMetresPerSecond = car.speedMph * 0.44704;
+    const speedFactor = Math.max(0.65, Math.min(1.35, Math.sqrt(car.speedMph / 105)));
 
-    // The car has its own world heading. It does not rotate automatically with a bend.
-    // The player must steer to keep the vehicle aligned with the changing road tangent.
-    car.worldHeading = normalizeAngle(
-        car.worldHeading + input.steer * STEERING_YAW_RATE * grip * dt
-    );
+    // The steering wheel moves toward the input, then actively returns to centre
+    // when the player releases the control.
+    const steeringTarget = input.steer * MAX_STEERING_ANGLE;
+    const steeringResponse = input.steer === 0 ? STEERING_RETURN : STEERING_RESPONSE;
+    const steeringBlend = 1 - Math.exp(-steeringResponse * dt);
+
+    car.steeringAngle += (steeringTarget - car.steeringAngle) * steeringBlend;
+
+    // Yaw has its own inertia. Releasing the input makes the turn rate decay
+    // smoothly instead of leaving a permanent lateral acceleration behind.
+    const steeringRatio = car.steeringAngle / MAX_STEERING_ANGLE;
+    const targetYawRate = steeringRatio * MAX_YAW_RATE * speedFactor * grip;
+    const yawBlend = 1 - Math.exp(-YAW_RESPONSE * dt);
+
+    car.yawRate += (targetYawRate - car.yawRate) * yawBlend;
+    car.worldHeading = normalizeAngle(car.worldHeading + car.yawRate * dt);
     car.headingAngle = normalizeAngle(car.worldHeading - roadHeading);
 
-    const safeRoadHalfWidth = Math.max(1, roadHalfWidth);
-    const targetLateralVelocity =
-        (Math.sin(car.headingAngle) * speedMetresPerSecond) / safeRoadHalfWidth;
-    const lateralResponse = 1 - Math.exp(-LATERAL_RESPONSE * grip * dt);
-
-    car.lateralVelocity +=
-        (targetLateralVelocity - car.lateralVelocity) * lateralResponse;
+    // Lateral movement is driven by steering force and damped by the surface.
+    // A short tap creates a short, controllable slide instead of endless drift.
+    const lateralAcceleration = steeringRatio * LATERAL_ACCELERATION * speedFactor * grip;
+    car.lateralVelocity += lateralAcceleration * dt;
+    car.lateralVelocity *= Math.exp(-LATERAL_DAMPING[surface] * dt);
     car.lateralPosition += car.lateralVelocity * dt;
 
-    // Include the front/rear body footprint so a pointed-out car can cross the boundary.
     const headingOffset = Math.sin(car.headingAngle) * FRONT_AXLE_RATIO;
     const frontExtent = Math.abs(car.lateralPosition + headingOffset) + CAR_HALF_WIDTH_RATIO;
     const rearExtent = Math.abs(car.lateralPosition - headingOffset) + CAR_HALF_WIDTH_RATIO;
