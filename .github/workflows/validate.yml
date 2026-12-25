@@ -44,5 +44,8 @@ jobs:
             - name: Test road projection clipping
               run: npm run road:test
 
+            - name: Test terrain noise
+              run: npm run terrain:test
+
             - name: Build production bundle
               run: npm run build
