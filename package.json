@@ -15,6 +15,7 @@
     "render:test": "node --experimental-strip-types scripts/test-render-interpolation.mjs",
     "road:test": "node --experimental-strip-types scripts/test-road-projection.mjs",
     "start": "vite preview --open",
+    "terrain:test": "node --experimental-strip-types scripts/test-terrain-noise.mjs",
     "typecheck": "tsc --noEmit",
     "world:test": "node --experimental-strip-types scripts/test-world-generation.mjs"
   },
