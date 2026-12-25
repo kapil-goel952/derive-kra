@@ -4,9 +4,9 @@ import { CameraRig } from './game/camera-rig';
 import { drawCockpit, drawPlayerCar } from './game/car';
 import { GameState } from './game/core/game-state';
 import { interpolateWorldVehicleState } from './game/rendering/interpolation';
+import type { WorldVehicleRenderState } from './game/rendering/interpolation';
 import { clipPolygonToDepthRange } from './game/rendering/road-projection';
 import type { CameraSpacePoint } from './game/rendering/road-projection';
-import type { WorldVehicleRenderState } from './game/rendering/interpolation';
 import {
     createCarState,
     evaluateRoadBoundary,
