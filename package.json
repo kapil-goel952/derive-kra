@@ -12,7 +12,8 @@
         "lint": "eslint .",
         "lint:fix": "eslint . --fix",
         "start": "vite preview --open",
-        "typecheck": "tsc --noEmit"
+        "typecheck": "tsc --noEmit",
+        "world:test": "node --experimental-strip-types scripts/test-world-generation.mjs"
     },
     "dependencies": {
         "playcanvas": "^2.24.1"
