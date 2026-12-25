@@ -2,16 +2,46 @@
 <html lang="en">
     <head>
         <meta charset="UTF-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
         <meta name="theme-color" content="#101d2a" />
         <meta
             name="description"
-            content="A lightweight 2D endless driving game prototype with procedural road generation."
+            content="A lightweight 2D endless driving game with procedural roads and switchable camera views."
         />
         <title>Endless Drive</title>
     </head>
     <body>
-        <canvas id="application-canvas" aria-label="Endless procedural road preview"></canvas>
+        <canvas id="application-canvas" aria-label="Endless driving game"></canvas>
+
+        <main class="game-ui" aria-label="Driving game controls">
+            <header class="hud-top">
+                <div class="brand">
+                    <strong>ENDLESS DRIVE</strong>
+                    <small>PROCEDURAL ROAD TEST</small>
+                </div>
+
+                <div class="speed-card" aria-label="Current speed">
+                    <strong id="speed-value">105</strong>
+                    <span>MPH</span>
+                </div>
+            </header>
+
+            <nav class="camera-switch" aria-label="Camera view">
+                <button type="button" data-camera="chase" aria-pressed="true">3rd Person</button>
+                <button type="button" data-camera="cockpit" aria-pressed="false">1st Person</button>
+                <button type="button" data-camera="front" aria-pressed="false">2nd Person</button>
+            </nav>
+
+            <div class="steering-controls" aria-label="Steering">
+                <button class="steer-button" type="button" data-steer="-1" aria-label="Steer left">‹</button>
+                <button class="steer-button" type="button" data-steer="1" aria-label="Steer right">›</button>
+            </div>
+
+            <div class="distance-label" id="distance-value">0 m</div>
+            <div class="camera-label" id="camera-label">3rd person camera</div>
+            <div class="keyboard-hint">Steer with A / D or ← / → · Change camera with C or 1 / 2 / 3</div>
+        </main>
+
         <script type="module" src="/src/main.ts"></script>
     </body>
 </html>
