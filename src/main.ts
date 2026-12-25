@@ -5,7 +5,12 @@ import {
     type CameraMode
 } from './game/camera';
 import { GameState } from './game/core/game-state';
-import {\n    accelerateTowards,\n    createCarState,\n    updateCarPhysics,\n    type RoadCondition\n} from './game/vehicle/arcade-physics';
+import {
+    accelerateTowards,
+    createCarState,
+    updateCarPhysics,
+    type RoadCondition
+} from './game/vehicle/arcade-physics';
 import { BIOMES } from './game/world/biomes';
 import { TrackWorld } from './game/world/track-world';
 import type { BiomeId, BiomePalette, PathSample, TrackChunk } from './game/world/types';
@@ -133,7 +138,8 @@ let elapsedSeconds = 0;
 
 let keyboardLeft = false;
 let keyboardRight = false;
-let touchSteering: -1 | 0 | 1 = 0;\nlet currentRoadCondition: RoadCondition = 'asphalt';
+let touchSteering: -1 | 0 | 1 = 0;
+let currentRoadCondition: RoadCondition = 'asphalt';
 
 function resizeCanvas(): void {
     pixelRatio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
@@ -635,6 +641,16 @@ function updateHud(): void {
     if (hudDistance.textContent !== distanceText) hudDistance.textContent = distanceText;
     if (hudBiome.textContent !== paletteInfo.label) hudBiome.textContent = paletteInfo.label;
     if (hudCamera.textContent !== cameraText) hudCamera.textContent = cameraText;
+
+    const roadStatusText = currentRoadCondition === 'asphalt'
+        ? 'ROAD · GOOD GRIP'
+        : currentRoadCondition === 'shoulder'
+            ? 'SHOULDER · LOW GRIP'
+            : 'OFF-ROAD · RECOVER';
+    hudRoadStatus.dataset.condition = currentRoadCondition;
+    if (hudRoadStatus.textContent !== roadStatusText) {
+        hudRoadStatus.textContent = roadStatusText;
+    }
 }
 
 function render(): void {
@@ -673,6 +689,7 @@ function endRun(reason: 'off-road' | 'collision'): void {
 
 function restartRun(): void {
     gameState.reset();
+    currentRoadCondition = 'asphalt';
     world.reset(worldSeed);
     car = createCarState(world.sampleAt(0)?.heading ?? 0);
     elapsedSeconds = 0;
@@ -703,6 +720,8 @@ function simulate(deltaTime: number): void {
         road.heading,
         chunk.roadHalfWidth
     );
+
+    currentRoadCondition = result.roadCondition;
 
     if (result.crashed) {
         endRun('off-road');
