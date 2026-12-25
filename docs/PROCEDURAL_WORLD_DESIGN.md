@@ -40,7 +40,7 @@ A biome is a region, not a per-piece random choice. The director keeps a biome a
 | Jungle | canopy straight, river bridge, vine sweeper, jungle S-curve, waterfall pass | dense foliage, layered canopy, water and humid haze |
 | Mountain | cliff road, left hairpin, right switchback, tunnel, viaduct | exposed rock, cliffs, retaining walls and bridges |
 
-The first release uses five data-driven patterns per biome (20 total). The patterns are definitions, not separate rendering implementations. Each definition supplies length, curve/exit tangent, selection weight, difficulty, road width, surface and scenery style. New patterns are added as data, not by changing the generator.
+The first release uses five data-driven patterns per biome (20 total). The patterns are definitions, not separate rendering implementations. Each definition supplies length, curve/exit tangent, selection weight, difficulty, road width, surface and scenery style. Definitions also expose optional scenery, traffic and obstacle sockets. The socket contracts are in place now; the initial 20 patterns leave traffic and obstacle sockets empty until those systems are authored. New patterns are added as data, not by changing the generator.
 
 ## Track connection model
 
@@ -68,7 +68,7 @@ The run has one world seed. Biome selection and per-piece selection use determin
 - Keep path samples inside each chunk and reuse the sample array when a chunk is recycled.
 - Generate new chunks only when the look-ahead buffer falls below its target.
 - Remove old chunks only after they are outside the camera's rear retention range.
-- Keep decoration/traffic spawn sockets as metadata on the track piece. Future systems can consume them without changing the track format.
+- Keep decoration/traffic/obstacle spawn sockets as metadata on the track piece. The current format supports them, while the first content pass only supplies biome-level scenery. Future systems can populate socket data without changing the generator or track format.
 
 ## Player and road rules
 
