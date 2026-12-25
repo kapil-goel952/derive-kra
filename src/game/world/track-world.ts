@@ -1,6 +1,6 @@
 import { TrackGenerator, createEmptyTrackChunk } from './generator.ts';
 import { BIOMES } from './biomes.ts';
-import type { BiomeDefinition, BiomeId, PathSample, TrackChunk } from './types.ts';
+import type { BiomeDefinition, PathSample, TrackChunk } from './types.ts';
 
 const INITIAL_LOOK_AHEAD = 1250;
 const KEEP_BEHIND_DISTANCE = 260;
