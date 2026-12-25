@@ -13,12 +13,15 @@ import {
     createGraphicsDevice
 } from 'playcanvas';
 
+import { createWorld } from './game/world/create-world';
 import './starter.css';
 
 const canvas = document.getElementById('application-canvas') as HTMLCanvasElement;
 
 const device = await createGraphicsDevice(canvas);
-device.maxPixelRatio = Math.min(window.devicePixelRatio, 2);
+
+// Start at a 1x pixel ratio. Increase this only after profiling the target devices.
+device.maxPixelRatio = 1;
 
 const createOptions = new AppOptions();
 createOptions.graphicsDevice = device;
@@ -27,39 +30,39 @@ createOptions.resourceHandlers = [TextureHandler, ContainerHandler];
 
 const app = new AppBase(canvas);
 app.init(createOptions);
-app.start();
 
-// Set the canvas to fill the window and automatically change resolution to be the same as the canvas size
+// Keep the canvas matched to the window and clean up the resize listener with the app.
 app.setCanvasFillMode(FILLMODE_FILL_WINDOW);
 app.setCanvasResolution(RESOLUTION_AUTO);
 
-// Ensure canvas is resized when window changes size
 const resize = () => app.resizeCanvas();
 window.addEventListener('resize', resize);
 app.on('destroy', () => {
     window.removeEventListener('resize', resize);
 });
 
-// Create box entity
-const box = new Entity('cube');
-box.addComponent('render', {
-    type: 'box'
-});
-app.root.addChild(box);
+// Give the circuit a simple daylight setup without real-time shadow costs.
+app.scene.ambientLight = new Color(0.48, 0.5, 0.46);
 
-// Create camera entity
-const camera = new Entity('camera');
-camera.addComponent('camera', {
-    clearColor: new Color(0.5, 0.6, 0.9)
+const light = new Entity('sunlight');
+light.addComponent('light', {
+    type: 'directional',
+    color: new Color(1, 0.96, 0.88),
+    intensity: 1.1
 });
-camera.setPosition(0, 0, 3);
-app.root.addChild(camera);
-
-// Create directional light entity
-const light = new Entity('light');
-light.addComponent('light');
-light.setEulerAngles(45, 0, 0);
+light.setEulerAngles(45, 30, 0);
 app.root.addChild(light);
 
-// Rotate the box according to the delta time since the last frame
-app.on('update', (dt: number) => box.rotate(10 * dt, 20 * dt, 30 * dt));
+// The camera frames the full practice circuit. The car stage will replace this
+// overview with a third-person follow camera.
+const camera = new Entity('overview-camera');
+camera.addComponent('camera', {
+    clearColor: new Color(0.52, 0.72, 0.88),
+    fov: 50
+});
+camera.setPosition(0, 48, 62);
+camera.lookAt(0, 0, 0);
+app.root.addChild(camera);
+
+createWorld(app);
+app.start();
