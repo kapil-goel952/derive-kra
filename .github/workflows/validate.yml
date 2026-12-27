@@ -47,5 +47,8 @@ jobs:
             - name: Test terrain noise
               run: npm run terrain:test
 
+            - name: Test terrain normal mapping
+              run: npm run terrain-normal:test
+
             - name: Build production bundle
               run: npm run build
