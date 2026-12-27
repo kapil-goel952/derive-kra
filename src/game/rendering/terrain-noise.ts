@@ -1,6 +1,6 @@
 import type { BiomeId } from '../world/types';
 
-import { generateTerrainNormalMap, shadeTerrainNormal } from './terrain-normal-map';
+import { generateTerrainNormalMap, shadeTerrainNormal } from './terrain-normal-map.ts';
 
 const OCTAVE_PERIODS = [2, 4, 8, 16, 32, 64, 128] as const;
 const OCTAVE_WEIGHTS = [1, 0.62, 0.38, 0.23, 0.14, 0.085, 0.05] as const;
