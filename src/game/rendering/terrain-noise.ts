@@ -1,4 +1,5 @@
 import type { BiomeId } from '../world/types';
+import { generateTerrainNormalMap, shadeTerrainNormal } from './terrain-normal-map';
 
 const OCTAVE_PERIODS = [2, 4, 8, 16, 32, 64, 128] as const;
 const OCTAVE_WEIGHTS = [1, 0.62, 0.38, 0.23, 0.14, 0.085, 0.05] as const;
@@ -114,6 +115,7 @@ export function generateTerrainTexturePixels(
     seed = TERRAIN_SEEDS[biomeId]
 ): Uint8ClampedArray {
     const field = generateTileableNoiseField(size, seed);
+    const normalMap = generateTerrainNormalMap(field, size);
     const [baseRed, baseGreen, baseBlue] = TERRAIN_BASE_COLORS[biomeId];
     const pixels = new Uint8ClampedArray(size * size * 4);
 
@@ -124,7 +126,17 @@ export function generateTerrainTexturePixels(
             const grain = hashGridPoint(x, y, (seed ^ 0xa511e9b3) >>> 0) - 0.5;
             const broadContrast = (noise - 0.5) * 0.92;
             const fineContrast = grain * 0.2;
-            const brightness = clamp(0.94 + broadContrast + fineContrast, 0.56, 1.34);
+            const normalOffset = index * 3;
+            const normalLighting = shadeTerrainNormal(
+                normalMap[normalOffset] ?? 0,
+                normalMap[normalOffset + 1] ?? 0,
+                normalMap[normalOffset + 2] ?? 1
+            );
+            const brightness = clamp(
+                (0.94 + broadContrast + fineContrast) * normalLighting,
+                0.42,
+                1.34
+            );
             const hueVariation = (noise - 0.5) * 10 + grain * 7;
             const pixel = index * 4;
 
