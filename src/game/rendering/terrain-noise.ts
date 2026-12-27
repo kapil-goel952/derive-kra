@@ -1,4 +1,5 @@
 import type { BiomeId } from '../world/types';
+
 import { generateTerrainNormalMap, shadeTerrainNormal } from './terrain-normal-map';
 
 const OCTAVE_PERIODS = [2, 4, 8, 16, 32, 64, 128] as const;
