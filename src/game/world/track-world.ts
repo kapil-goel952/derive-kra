@@ -1,6 +1,6 @@
 import { BIOMES } from './biomes.ts';
 import { TrackGenerator, createEmptyTrackChunk } from './generator.ts';
-import type { BiomeDefinition, PathSample, TrackChunk } from './types.ts';
+import type { BiomeDefinition, PathSample, TrackChunk, TrackProjection } from './types.ts';
 
 const INITIAL_LOOK_AHEAD = 1250;
 const KEEP_BEHIND_DISTANCE = 260;
@@ -113,6 +113,70 @@ export class TrackWorld {
                 Math.cos(start.heading + headingDelta * ratio)
             )
         };
+    }
+
+
+    projectPosition(worldX: number, worldZ: number): TrackProjection | null {
+        let bestDistanceSquared = Number.POSITIVE_INFINITY;
+        let bestProjection: TrackProjection | null = null;
+
+        for (const chunk of this.activeChunks) {
+            const points = chunk.points;
+
+            for (let index = 0; index < points.length - 1; index += 1) {
+                const start = points[index];
+                const end = points[index + 1];
+                const segmentX = end.x - start.x;
+                const segmentZ = end.z - start.z;
+                const segmentLengthSquared = segmentX * segmentX + segmentZ * segmentZ;
+
+                if (segmentLengthSquared <= 0.0001) continue;
+
+                const relativeX = worldX - start.x;
+                const relativeZ = worldZ - start.z;
+                const progress = Math.max(
+                    0,
+                    Math.min(
+                        1,
+                        (relativeX * segmentX + relativeZ * segmentZ) / segmentLengthSquared
+                    )
+                );
+                const closestX = start.x + segmentX * progress;
+                const closestZ = start.z + segmentZ * progress;
+                const differenceX = worldX - closestX;
+                const differenceZ = worldZ - closestZ;
+                const distanceSquared =
+                    differenceX * differenceX + differenceZ * differenceZ;
+
+                if (distanceSquared >= bestDistanceSquared) continue;
+
+                const headingDelta = Math.atan2(
+                    Math.sin(end.heading - start.heading),
+                    Math.cos(end.heading - start.heading)
+                );
+                const heading = Math.atan2(
+                    Math.sin(start.heading + headingDelta * progress),
+                    Math.cos(start.heading + headingDelta * progress)
+                );
+                const rightX = Math.cos(heading);
+                const rightZ = -Math.sin(heading);
+
+                bestDistanceSquared = distanceSquared;
+                bestProjection = {
+                    x: closestX,
+                    z: closestZ,
+                    heading,
+                    distance: start.distance + (end.distance - start.distance) * progress,
+                    lateralOffset: differenceX * rightX + differenceZ * rightZ,
+                    roadHalfWidth: chunk.roadHalfWidth,
+                    surface: chunk.surface,
+                    biomeId: chunk.biomeId,
+                    chunkIndex: chunk.index
+                };
+            }
+        }
+
+        return bestProjection;
     }
 
     biomeAt(distance: number): BiomeBlend {

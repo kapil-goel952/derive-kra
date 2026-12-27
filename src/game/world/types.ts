@@ -115,3 +115,11 @@ export interface TrackLocation {
     heading: number;
     distance: number;
 }
+
+export interface TrackProjection extends TrackLocation {
+    lateralOffset: number;
+    roadHalfWidth: number;
+    surface: SurfaceType;
+    biomeId: BiomeId;
+    chunkIndex: number;
+}

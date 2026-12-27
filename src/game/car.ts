@@ -167,14 +167,19 @@ export function drawPlayerCar(
 
     context.save();
     context.translate(centerX, centerY);
-    context.rotate(headingAngle * 0.42);
+    context.rotate(headingAngle);
     context.scale(scale, scale);
 
+    // Keep the ground shadow attached to the car's screen-space anchor.
     context.beginPath();
     context.ellipse(0, 57, 126, 35, 0, 0, Math.PI * 2);
     context.fillStyle = 'rgba(15, 20, 22, 0.32)';
     context.fill();
 
+    // The rear-car drawing spans roughly -120..+99 local units. Move its
+    // geometric centre to the transform origin so heading changes rotate
+    // around the car itself instead of making the body swing up and down.
+    context.translate(0, 10.5);
     drawRear(context);
     context.restore();
 }
