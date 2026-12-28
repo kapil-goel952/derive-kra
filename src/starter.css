@@ -16,6 +16,10 @@ body {
     font-family: Inter, ui-sans-serif, system-ui, sans-serif;
 }
 
+button {
+    font: inherit;
+}
+
 #application-canvas {
     display: block;
     width: 100%;
@@ -27,7 +31,8 @@ body {
     position: fixed;
     inset: 0;
     z-index: 5;
-    padding: clamp(12px, 2.6vw, 24px);
+    padding: max(14px, env(safe-area-inset-top)) clamp(14px, 2.8vw, 28px)
+        max(14px, env(safe-area-inset-bottom));
     pointer-events: none;
 }
 
@@ -38,124 +43,88 @@ body {
     gap: 12px;
 }
 
-.brand,
-.speed-card,
-.camera-switch,
-.camera-label,
-.steer-button {
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    background: rgba(11, 22, 29, 0.72);
-    box-shadow: 0 8px 24px rgba(32, 25, 13, 0.18);
+.speed-display,
+.camera-toggle,
+.steer-button,
+.game-over-card {
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(12, 22, 28, 0.58);
+    box-shadow: 0 8px 24px rgba(32, 25, 13, 0.16);
     backdrop-filter: blur(8px);
 }
 
-.brand {
+.speed-display {
     display: grid;
-    gap: 4px;
-    padding: 11px 14px;
-    border-radius: 13px;
+    gap: 3px;
+    min-width: 112px;
+    padding: 9px 13px 8px;
+    border-radius: 12px;
 }
 
-.brand strong {
-    font-size: 13px;
-    letter-spacing: 0.12em;
+.speed-caption {
+    color: #a9bfbe;
+    font-size: 8px;
+    font-weight: 800;
+    letter-spacing: 0.18em;
 }
 
-.brand small {
-    color: #b3c8c8;
-    font-size: 9px;
-    letter-spacing: 0.12em;
-}
-
-.speed-card {
+.speed-reading {
     display: flex;
     align-items: baseline;
     gap: 6px;
-    padding: 9px 13px;
-    border-radius: 13px;
 }
 
-.speed-card strong {
-    font-size: 24px;
+.speed-reading strong {
+    font-size: 25px;
+    font-weight: 750;
+    line-height: 1;
     font-variant-numeric: tabular-nums;
 }
 
-.speed-card span {
-    color: #a9c7c5;
-    font-size: 10px;
-    font-weight: 700;
+.speed-reading span {
+    color: #b8c8c6;
+    font-size: 9px;
+    font-weight: 800;
     letter-spacing: 0.1em;
 }
 
-.camera-switch {
-    position: absolute;
-    top: 82px;
-    left: 50%;
-    display: flex;
-    gap: 4px;
-    width: max-content;
-    max-width: calc(100vw - 24px);
-    padding: 5px;
-    border-radius: 12px;
-    transform: translateX(-50%);
+.distance-reading {
+    color: #c0cecb;
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+}
+
+.camera-toggle {
+    min-width: 108px;
+    padding: 10px 13px;
+    border-radius: 11px;
+    color: #edf6f2;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    cursor: pointer;
     pointer-events: auto;
 }
 
-.camera-switch button {
-    min-width: 76px;
-    padding: 9px 10px;
-    border: 0;
-    border-radius: 8px;
-    background: transparent;
-    color: #dce8e5;
-    font: inherit;
-    font-size: 11px;
-    font-weight: 700;
-    cursor: pointer;
+.camera-toggle:active {
+    background: rgba(22, 184, 182, 0.72);
 }
 
-.camera-switch button[aria-pressed='true'] {
-    background: #16b8b6;
-    color: #062b30;
-}
-
-.camera-switch button:focus-visible,
-.steer-button:focus-visible {
+.camera-toggle:focus-visible,
+.steer-button:focus-visible,
+#restart-button:focus-visible {
     outline: 2px solid #fff;
     outline-offset: 3px;
 }
 
-.camera-label {
-    position: absolute;
-    right: clamp(12px, 2.6vw, 24px);
-    bottom: 22px;
-    padding: 8px 12px;
-    border-radius: 10px;
-    color: #e1efeb;
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-}
-
-.distance-label {
-    position: absolute;
-    left: clamp(12px, 2.6vw, 24px);
-    bottom: 25px;
-    color: #fff8e8;
-    font-size: 15px;
-    font-weight: 800;
-    text-shadow: 0 2px 5px rgba(65, 35, 13, 0.45);
-    font-variant-numeric: tabular-nums;
-}
-
 .steering-controls {
     position: absolute;
-    right: clamp(12px, 2.6vw, 24px);
-    bottom: 76px;
-    left: clamp(12px, 2.6vw, 24px);
+    right: clamp(14px, 3vw, 30px);
+    bottom: max(22px, calc(env(safe-area-inset-bottom) + 18px));
+    left: clamp(14px, 3vw, 30px);
     display: flex;
     justify-content: space-between;
+    align-items: center;
     pointer-events: none;
 }
 
@@ -165,55 +134,98 @@ body {
     height: 58px;
     place-items: center;
     border-radius: 50%;
-    color: white;
-    font-size: 24px;
+    color: #fff;
+    font-size: 27px;
+    line-height: 1;
     cursor: pointer;
     pointer-events: auto;
     touch-action: none;
     user-select: none;
+    -webkit-user-select: none;
 }
 
 .steer-button:active {
-    background: rgba(22, 184, 182, 0.85);
+    border-color: rgba(111, 242, 220, 0.65);
+    background: rgba(18, 169, 164, 0.78);
+    transform: scale(0.96);
 }
 
-.keyboard-hint {
-    position: absolute;
-    bottom: 28px;
-    left: 50%;
-    color: rgba(255, 255, 255, 0.78);
-    font-size: 10px;
+.game-over[hidden] {
+    display: none;
+}
+
+.game-over {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    background: rgba(5, 13, 18, 0.58);
+    backdrop-filter: blur(7px);
+}
+
+.game-over-card {
+    width: min(390px, 100%);
+    padding: 28px;
+    border-radius: 20px;
     text-align: center;
-    text-shadow: 0 1px 4px rgba(36, 24, 13, 0.5);
-    transform: translateX(-50%);
-    white-space: nowrap;
+    pointer-events: auto;
 }
 
-@media (max-width: 420px) {
-    .brand {
+.game-over-eyebrow {
+    color: #8fe3bd;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.16em;
+}
+
+.game-over-card h1 {
+    margin: 10px 0;
+    font-size: clamp(24px, 6vw, 34px);
+}
+
+.game-over-card p {
+    margin: 0 0 22px;
+    color: #b9c8c9;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+#restart-button {
+    width: 100%;
+    padding: 13px 18px;
+    border: 0;
+    border-radius: 12px;
+    background: #17b9b6;
+    color: #062a2d;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+#restart-button:hover {
+    background: #48d7ca;
+}
+
+@media (max-width: 460px) {
+    .speed-display {
+        min-width: 98px;
+        padding: 8px 11px 7px;
+    }
+
+    .speed-reading strong {
+        font-size: 23px;
+    }
+
+    .camera-toggle {
+        min-width: 98px;
         padding: 9px 11px;
-    }
-
-    .brand strong {
-        font-size: 11px;
-    }
-
-    .camera-switch {
-        top: 76px;
-    }
-
-    .camera-switch button {
-        min-width: 67px;
-        padding: 8px 6px;
-        font-size: 10px;
+        font-size: 8px;
     }
 
     .steer-button {
-        width: 52px;
-        height: 52px;
-    }
-
-    .keyboard-hint {
-        display: none;
+        width: 54px;
+        height: 54px;
+        font-size: 25px;
     }
 }
