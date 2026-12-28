@@ -27,6 +27,17 @@ assert.ok(leftCar.worldHeading < 0, 'left input should rotate the car nose left'
 assert.ok(leftCar.x < 0, 'a left-facing car should move toward the left side of the world');
 assert.ok(leftCar.steeringAngle < 0, 'the steering wheel should turn left while input is held');
 
+const quickTapCar = createCarState(0, 0, 0);
+
+for (let frame = 0; frame < 6; frame += 1) {
+    updateCarPhysics(quickTapCar, { steer: -1 }, 1 / 60, 'asphalt');
+}
+
+assert.ok(
+    quickTapCar.worldHeading < -0.035,
+    'a brief steering input should produce a visible heading response within 100 ms'
+);
+
 const headingAfterRelease = leftCar.worldHeading;
 
 for (let frame = 0; frame < 90; frame += 1) {
@@ -76,4 +87,4 @@ assert.ok(
     'the chase camera should smoothly catch up with the car'
 );
 
-console.log('Driving tests passed: world-space steering, steering return, yaw damping, off-road failure and smooth camera follow.');
+console.log('Driving tests passed: quick steering response, steering return, yaw damping, off-road failure and smooth camera follow.');

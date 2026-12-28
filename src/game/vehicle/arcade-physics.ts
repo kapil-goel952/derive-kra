@@ -32,11 +32,11 @@ const SURFACE_GRIP: Readonly<Record<SurfaceType, number>> = {
     mud: 0.68
 };
 
-const MAX_STEERING_ANGLE = 0.42;
-const STEERING_RESPONSE = 11;
-const STEERING_RETURN = 15;
-const MAX_YAW_RATE = 0.42;
-const YAW_RESPONSE = 9;
+const MAX_STEERING_ANGLE = 0.5;
+const STEERING_RESPONSE = 25;
+const STEERING_RETURN = 21;
+const MAX_YAW_RATE = 1.15;
+const YAW_RESPONSE = 18;
 const SAFE_FOOTPRINT_LIMIT = 0.86;
 const HARD_FOOTPRINT_LIMIT = 1.14;
 const RECOVERY_GRACE_SECONDS = 0.62;
@@ -92,7 +92,7 @@ export function updateCarPhysics(
     const targetYawRate = input.steer === 0
         ? 0
         : steeringRatio * MAX_YAW_RATE * speedFactor * grip;
-    const yawResponse = input.steer === 0 ? 26 : YAW_RESPONSE;
+    const yawResponse = input.steer === 0 ? 42 : YAW_RESPONSE;
     const yawBlend = 1 - Math.exp(-yawResponse * dt);
     car.yawRate += (targetYawRate - car.yawRate) * yawBlend;
     car.worldHeading = normalizeAngle(car.worldHeading + car.yawRate * dt);

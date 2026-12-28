@@ -6,60 +6,52 @@
         <meta name="theme-color" content="#101d2a" />
         <meta
             name="description"
-            content="A lightweight endless driving game with biome-based procedural roads and arcade handling."
+            content="A lightweight endless driving game with biome-based procedural roads and responsive arcade handling."
         />
-        <title>Endless Drive — Procedural Racing</title>
+        <title>Endless Drive</title>
     </head>
     <body>
         <canvas id="application-canvas" aria-label="Endless driving game"></canvas>
 
-        <main class="game-ui" aria-label="Driving game interface">
+        <main class="game-ui" aria-label="Driving game controls">
             <header class="hud-top">
-                <div class="brand">
-                    <strong>ENDLESS DRIVE</strong>
-                    <small id="biome-value">Loading world…</small>
+                <div class="speed-display" aria-label="Current speed">
+                    <span class="speed-caption">SPEED</span>
+                    <div class="speed-reading">
+                        <strong id="speed-value">105</strong>
+                        <span>MPH</span>
+                    </div>
+                    <span class="distance-reading" id="distance-value">0 m</span>
                 </div>
 
-                <div class="speed-card" aria-label="Current speed">
-                    <strong id="speed-value">105</strong>
-                    <span>MPH</span>
-                </div>
+                <button
+                    class="camera-toggle"
+                    id="camera-toggle"
+                    type="button"
+                    aria-label="Switch to cockpit camera"
+                >
+                    CHASE VIEW
+                </button>
             </header>
-
-            <nav class="camera-switch" aria-label="Camera view">
-                <button type="button" data-camera="chase" aria-pressed="true">
-                    3rd Person
-                </button>
-                <button type="button" data-camera="cockpit" aria-pressed="false">
-                    1st Person
-                </button>
-            </nav>
 
             <div class="steering-controls" aria-label="Steering controls">
                 <button class="steer-button" type="button" data-steer="-1" aria-label="Steer left">
-                    ‹
+                    <span aria-hidden="true">←</span>
                 </button>
                 <button class="steer-button" type="button" data-steer="1" aria-label="Steer right">
-                    ›
+                    <span aria-hidden="true">→</span>
                 </button>
-            </div>
-
-            <footer class="hud-bottom">
-                <div class="distance-label" id="distance-value">0 m</div>
-                <div class="status-stack">
-                    <div class="camera-label" id="camera-label">3rd person camera</div>
-                    <div class="road-status" id="road-status" data-condition="asphalt">
-                        ROAD · GOOD GRIP
-                    </div>
-                </div>
-            </footer>
-
-            <div class="keyboard-hint">
-                Steer with A / D or ← / → · Camera with C · 1 / 2 to select
             </div>
         </main>
 
-        <section class="game-over" id="game-over" role="dialog" aria-modal="true" aria-labelledby="game-over-title" hidden>
+        <section
+            class="game-over"
+            id="game-over"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="game-over-title"
+            hidden
+        >
             <div class="game-over-card">
                 <span class="game-over-eyebrow">RUN ENDED</span>
                 <h1 id="game-over-title">You left the road!</h1>
