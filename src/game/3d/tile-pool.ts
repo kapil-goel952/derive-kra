@@ -262,7 +262,8 @@ export class TilePool {
             const rightX = Math.cos(point.heading);
             const rightZ = -Math.sin(point.heading);
             const scale = 0.75 + random() * 0.9;
-            const propHeight = kindHeight(tile.props.length >= 0 ? this.getPropKind(entity, kinds) : kinds[0]);
+            const propKind = this.getPropKind(entity, kinds);
+            const propHeight = kindHeight(propKind);
             entity.setLocalScale(scale, scale, scale);
             entity.setPosition(
                 point.x + rightX * offset * side,
@@ -271,7 +272,7 @@ export class TilePool {
             );
             entity.setLocalEulerAngles(0, random() * 360, 0);
             entity.enabled = true;
-            tile.props.push({ entity, kind: this.getPropKind(entity, kinds) });
+            tile.props.push({ entity, kind: propKind });
         }
     }
 
