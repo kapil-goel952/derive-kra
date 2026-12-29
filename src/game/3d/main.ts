@@ -83,6 +83,7 @@ for (const z of [-1.35, 1.35]) {
 function roadMesh(points: readonly PathSample[], halfWidth: number): pc.Mesh {
     const mesh = new pc.Mesh(app.graphicsDevice);
     const positions: number[] = [];
+    const normals: number[] = [];
     const indices: number[] = [];
     for (let i = 0; i < points.length; i++) {
         const p = points[i];
@@ -90,12 +91,14 @@ function roadMesh(points: readonly PathSample[], halfWidth: number): pc.Mesh {
         const rz = -Math.sin(p.heading);
         positions.push(p.x - rx * halfWidth, 0, p.z - rz * halfWidth);
         positions.push(p.x + rx * halfWidth, 0, p.z + rz * halfWidth);
+        normals.push(0, 1, 0, 0, 1, 0);
         if (i < points.length - 1) {
             const v = i * 2;
             indices.push(v, v + 2, v + 1, v + 1, v + 2, v + 3);
         }
     }
     mesh.setPositions(positions);
+    mesh.setNormals(normals);
     mesh.setIndices(indices);
     mesh.update(pc.PRIMITIVE_TRIANGLES);
     return mesh;
@@ -147,6 +150,7 @@ function restart(): void {
     car.worldHeading = start?.heading ?? 0;
     car.yawRate = 0;
     car.offRoadTime = 0;
+    world.reset(0x51f15e);
     crashed = false;
     syncRoad();
 }
