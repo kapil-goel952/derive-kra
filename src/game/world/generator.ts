@@ -37,6 +37,10 @@ function writePoint(points: PathSample[], index: number, point: PathSample): voi
         existing.x = point.x;
         existing.z = point.z;
         existing.heading = point.heading;
+        existing.y = point.y ?? 0;
+        existing.pitch = point.pitch ?? 0;
+        existing.bank = point.bank ?? 0;
+        existing.launchRamp = point.launchRamp ?? false;
     } else {
         points.push(point);
     }
@@ -56,6 +60,7 @@ export class TrackGenerator {
     private anchorZ = 0;
     private heading = 0;
     private distance = 0;
+    private elevation = 0;
 
     constructor(seed: number) {
         this.worldSeed = seed >>> 0;
@@ -172,11 +177,25 @@ export class TrackGenerator {
         let localX = p0x;
         let localZ = p0z;
 
+        const profileIndex = this.nextChunkIndex % 18;
+        const verticalDelta = profileIndex === 5 ? 26
+            : profileIndex === 6 ? -26
+                : profileIndex === 12 ? 20
+                    : profileIndex === 13 ? -20
+                        : 0;
+        const launchRamp = profileIndex === 12;
+        const startElevation = this.elevation;
+        let previousSampleHeading = this.heading;
+
         writePoint(points, 0, {
             distance: this.distance,
             x: this.anchorX,
             z: this.anchorZ,
-            heading: this.heading
+            heading: this.heading,
+            y: startElevation,
+            pitch: 0,
+            bank: 0,
+            launchRamp
         });
 
         for (let index = 1; index <= SAMPLE_COUNT; index += 1) {
@@ -219,13 +238,29 @@ export class TrackGenerator {
                 3 * tSquared * (p3z - p2z);
 
             const sampleHeading = normalizeAngle(this.heading + Math.atan2(tangentX, tangentZ));
+            const headingChange = normalizeAngle(sampleHeading - previousSampleHeading);
+            const bank = Math.max(
+                -0.32,
+                Math.min(
+                    0.32,
+                    piece.exitAngle * 0.55 * Math.sin(Math.PI * t) + headingChange * 5
+                )
+            );
+            const smoothHeight = t * t * (3 - 2 * t);
+            const y = startElevation + verticalDelta * smoothHeight;
+            const pitch = Math.atan2(verticalDelta * 6 * t * (1 - t), length);
 
             writePoint(points, index, {
                 distance: this.distance,
                 x: worldX,
                 z: worldZ,
-                heading: sampleHeading
+                heading: sampleHeading,
+                y,
+                pitch,
+                bank,
+                launchRamp
             });
+            previousSampleHeading = sampleHeading;
 
             previousWorldX = worldX;
             previousWorldZ = worldZ;
@@ -236,6 +271,7 @@ export class TrackGenerator {
         this.anchorZ = previousWorldZ;
         this.heading = normalizeAngle(this.heading + exitAngle);
 
+        this.elevation = startElevation + verticalDelta;
         chunk.startDistance = startDistance;
         chunk.endDistance = this.distance;
     }
