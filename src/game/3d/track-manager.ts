@@ -1,6 +1,6 @@
 import * as pc from 'playcanvas';
 import { TrackWorld } from '../world/track-world';
-import type { PathSample, TrackChunk, TrackProjection } from '../world/types';
+import type { PathSample, TrackProjection } from '../world/types';
 import { BiomeManager } from './biome-manager';
 import { TilePool, type TrackTile } from './tile-pool';
 
@@ -26,9 +26,9 @@ export class TrackManager {
             if (!tile) {
                 tile = this.tilePool.acquire(chunk);
                 this.activeTiles.set(chunk.index, tile);
+                const palette = this.biomeManager.getPalette(this.world, chunk);
+                this.tilePool.updatePalette(tile, palette);
             }
-            const palette = this.biomeManager.getPalette(this.world, chunk);
-            this.tilePool.updatePalette(tile, palette);
         }
 
         for (const [index, tile] of this.activeTiles) {
