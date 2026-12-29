@@ -12,7 +12,6 @@ export interface BiomePalette {
 }
 
 export interface TileMaterials {
-    ground: pc.StandardMaterial;
     road: pc.StandardMaterial;
     rail: pc.StandardMaterial;
 }
@@ -86,10 +85,8 @@ export class BiomeManager {
 
     apply(materials: TileMaterials, world: TrackWorld, chunk: TrackChunk): void {
         const palette = this.getPalette(world, chunk);
-        materials.ground.diffuse.copy(palette.ground);
         materials.road.diffuse.copy(palette.road);
         materials.rail.diffuse.copy(palette.rail);
-        materials.ground.update();
         materials.road.update();
         materials.rail.update();
     }
