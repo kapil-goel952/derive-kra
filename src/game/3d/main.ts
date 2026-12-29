@@ -135,6 +135,7 @@ for (const z of [-1.38, 1.42]) {
 const roadEntities = new Map<number, pc.Entity[]>();
 const sceneryEntities = new Map<number, pc.Entity[]>();
 const builtChunkIds = new Set<number>();
+const obstacleColliders: { x: number; z: number; radius: number }[] = [];
 
 function sampleAtChunk(chunk: TrackChunk, progress: number): PathSample | null {
     const distance = chunk.startDistance + (chunk.endDistance - chunk.startDistance) * progress;
@@ -215,6 +216,7 @@ function addSceneryChunk(chunk: TrackChunk): void {
             const rock = addPrimitive(group, 'Low-poly boulder', 'sphere', new pc.Vec3(2.4 * socket.scale, 1.5 * socket.scale, 2.1 * socket.scale), rockMaterial, new pc.Vec3(0, 0.7 * socket.scale, 0));
             rock.setLocalEulerAngles(socket.scale * 13, socket.scale * 29, socket.scale * 7);
         }
+        obstacleColliders.push({ x, z, radius: tree ? 1.55 * socket.scale : 1.8 * socket.scale });
         entities.push(group);
     }
     sceneryEntities.set(chunk.index, entities);
