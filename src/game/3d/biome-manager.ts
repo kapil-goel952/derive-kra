@@ -1,4 +1,4 @@
-import type * as pc from 'playcanvas';
+import * as pc from 'playcanvas';
 
 import type { TrackWorld } from '../world/track-world';
 
