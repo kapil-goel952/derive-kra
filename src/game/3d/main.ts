@@ -3,7 +3,7 @@ import * as pc from 'playcanvas';
 import { GameState } from '../core/game-state';
 import { TrackWorld } from '../world/track-world';
 import { createCarState, evaluateRoadBoundary, updateCarPhysics } from '../vehicle/arcade-physics';
-import type { DrivingInput } from './vehicle/arcade-physics';
+import type { DrivingInput } from '../vehicle/arcade-physics';
 import { createMapReadyMaterial } from './pbr-materials';
 import type { PathSample, TrackChunk } from '../world/types';
 
@@ -90,7 +90,9 @@ const bark = material(new pc.Color(0.22, 0.12, 0.065), 1);
 const foliage = material(new pc.Color(0.12, 0.3, 0.13), 0.96);
 const rockMaterial = material(new pc.Color(0.35, 0.36, 0.34), 1);
 
-type PrimitiveType = 'box' | 'capsule' | 'cone' | 'cylinder' | 'sphere' | 'plane' | 'torus';\n\nfunction addPrimitive(parent: pc.Entity, name: string, type: PrimitiveType, scale: pc.Vec3, mat: pc.StandardMaterial, position = new pc.Vec3()): pc.Entity {
+type PrimitiveType = 'box' | 'capsule' | 'cone' | 'cylinder' | 'sphere' | 'plane' | 'torus';
+
+function addPrimitive(parent: pc.Entity, name: string, type: PrimitiveType, scale: pc.Vec3, mat: pc.StandardMaterial, position = new pc.Vec3()): pc.Entity {
     const entity = new pc.Entity(name);
     entity.addComponent('model', { type });
     entity.model!.material = mat;
