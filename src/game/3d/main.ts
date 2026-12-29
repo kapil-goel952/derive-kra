@@ -5,8 +5,8 @@ import type { DrivingInput } from '../vehicle/arcade-physics';
 import type { PathSample, TrackChunk } from '../world/types';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#application-canvas');
-const hud = document.querySelector<HTMLElement>('#hud');
-if (!canvas || !hud) throw new Error('Game canvas or HUD is missing.');
+const hud = document.querySelector<HTMLElement>('#hud')!;
+if (!canvas) throw new Error('Game canvas is missing.');
 
 const app = new pc.Application(canvas, {
     graphicsDeviceOptions: { antialias: false, powerPreference: 'high-performance' }
