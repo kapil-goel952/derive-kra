@@ -75,7 +75,7 @@ export class CarController {
             this.state.speedMph > 38
         ) {
             const speed = this.state.speedMph * 0.44704;
-            this.verticalVelocity = Math.max(3.5, speed * Math.sin(roadPitch) * 0.9);
+            this.verticalVelocity = Math.max(8, speed * Math.sin(roadPitch) * 1.2);
             this.airborne = true;
         }
 
