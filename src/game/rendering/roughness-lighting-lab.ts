@@ -1,7 +1,5 @@
-import {
-    LitSpriteRenderer,
-    type PointLight2D
-} from './lit-sprite-renderer.ts';
+import { LitSpriteRenderer } from './lit-sprite-renderer.ts';
+import type { PointLight2D } from './lit-sprite-renderer.ts';
 
 const MATERIAL_SIZE = 128;
 const STAGE_SPRITE_RECT = {
