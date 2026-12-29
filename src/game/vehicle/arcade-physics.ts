@@ -40,7 +40,8 @@ const STEERING_RETURN = 9;
 const MAX_YAW_RATE = 0.48;
 const YAW_RESPONSE = 14;
 const RELEASE_YAW_RESPONSE = 18;
-const HEADING_RECOVERY_RATE = 2.5;
+const REVERSE_ACCELERATION = 16;
+const MAX_REVERSE_MPH = 24;
 const SAFE_FOOTPRINT_LIMIT = 0.86;
 const HARD_FOOTPRINT_LIMIT = 1.14;
 const RECOVERY_GRACE_SECONDS = 0.62;
@@ -74,33 +75,49 @@ export function createCarState(
 
 /**
  * Move the vehicle in world coordinates. Steering creates yaw, the wheel
- * recentres after release, and tyre stability gradually realigns the nose with
- * the road tangent. It deliberately does not recenter lateral position.
+ * recentres after release. Vehicle yaw is independent of the road tangent:
+ * the car only changes heading when steering input produces yaw.
  */
 export function updateCarPhysics(
     car: CarState,
     input: DrivingInput,
     deltaTime: number,
     surface: SurfaceType,
-    roadHeading: number
+    _roadHeading: number
 ): void {
     const dt = Math.max(0, Math.min(deltaTime, 0.05));
     const grip = SURFACE_GRIP[surface];
-    const speedFactor = Math.max(0.25, Math.min(1.35, Math.sqrt(Math.max(car.speedMph, 1) / 105)));
+    const speedFactor = Math.max(
+        0.25,
+        Math.min(1.35, Math.sqrt(Math.max(Math.abs(car.speedMph), 1) / 105))
+    );
 
-    const speedChange = input.brake ? -SERVICE_BRAKING * dt : input.throttle ? ENGINE_ACCELERATION * dt : -COAST_DECELERATION * dt;
-    car.speedMph = Math.max(0, Math.min(MAX_SPEED_MPH, car.speedMph + speedChange));
+    let speedChange = 0;
+    if (input.brake) {
+        speedChange = (car.speedMph > 0.5 ? -SERVICE_BRAKING : -REVERSE_ACCELERATION) * dt;
+    } else if (input.throttle) {
+        speedChange = ENGINE_ACCELERATION * dt;
+    } else if (car.speedMph > 0) {
+        speedChange = -COAST_DECELERATION * dt;
+    } else if (car.speedMph < 0) {
+        speedChange = COAST_DECELERATION * dt;
+    }
+
+    car.speedMph = Math.max(
+        -MAX_REVERSE_MPH,
+        Math.min(MAX_SPEED_MPH, car.speedMph + speedChange)
+    );
 
     const steeringTarget = -input.steer * MAX_STEERING_ANGLE;
     const steeringResponse = input.steer === 0 ? STEERING_RETURN : STEERING_RESPONSE;
     const steeringBlend = 1 - Math.exp(-steeringResponse * dt);
     car.steeringAngle += (steeringTarget - car.steeringAngle) * steeringBlend;
 
-    const headingError = normalizeAngle(car.worldHeading - roadHeading);
     const steeringRatio = car.steeringAngle / MAX_STEERING_ANGLE;
+    const travelDirection = car.speedMph < 0 ? -1 : 1;
     const targetYawRate = input.steer === 0
-        ? -headingError * HEADING_RECOVERY_RATE * grip
-        : steeringRatio * MAX_YAW_RATE * speedFactor * grip;
+        ? 0
+        : steeringRatio * MAX_YAW_RATE * speedFactor * grip * travelDirection;
     const yawResponse = input.steer === 0 ? RELEASE_YAW_RESPONSE : YAW_RESPONSE;
     const yawBlend = 1 - Math.exp(-yawResponse * dt);
 
@@ -136,7 +153,10 @@ export function evaluateRoadBoundary(
     if (footprintExtent > SAFE_FOOTPRINT_LIMIT) {
         roadCondition = footprintExtent > 1 ? 'outside' : 'shoulder';
         car.offRoadTime += dt;
-        car.speedMph = Math.max(25, car.speedMph - dt * (roadCondition === 'outside' ? 34 : 17));
+        const offRoadDeceleration = dt * (roadCondition === 'outside' ? 34 : 17);
+        car.speedMph = car.speedMph >= 0
+            ? Math.max(25, car.speedMph - offRoadDeceleration)
+            : Math.min(-8, car.speedMph + offRoadDeceleration);
     } else {
         car.offRoadTime = Math.max(0, car.offRoadTime - dt * 2.8);
     }
