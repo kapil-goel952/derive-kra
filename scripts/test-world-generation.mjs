@@ -69,6 +69,7 @@ function generateSequence(seed, count) {
             index: chunk.index,
             biomeId: chunk.biomeId,
             definitionId: chunk.definitionId,
+            turnAngle: chunk.turnAngle,
             startDistance: chunk.startDistance,
             endDistance: chunk.endDistance,
             points: chunk.points.map((point) => ({
@@ -99,13 +100,18 @@ assert.deepEqual(
 );
 
 const trackPieces = getAllTrackPieces();
-assert.equal(trackPieces.length, 26, 'track library should contain 26 patterns including left/right hairpins');
+assert.equal(trackPieces.length, 34, 'track library should contain 34 patterns including sharp corners');
 
 for (const biomeId of BIOME_IDS) {
-    assert.equal(
-        trackPieces.filter((piece) => piece.biomeId === biomeId).length,
-        biomeId === 'desert' || biomeId === 'jungle' || biomeId === 'mountain' ? 7 : 5,
-        `${biomeId} should have the expected number of track patterns`
+    const biomePieces = trackPieces.filter((piece) => piece.biomeId === biomeId);
+    assert.equal(biomePieces.length, 7, `${biomeId} should have seven track patterns`);
+    assert.ok(
+        biomePieces.some((piece) => piece.exitAngle <= -1.4),
+        `${biomeId} should include a sharp left corner`
+    );
+    assert.ok(
+        biomePieces.some((piece) => piece.exitAngle >= 1.4),
+        `${biomeId} should include a sharp right corner`
     );
 }
 
@@ -125,4 +131,4 @@ for (let distance = 0; distance <= 50000; distance += 70) {
 assert.ok(sawElevationChange, 'the endless track should generate hills and slopes');
 assert.ok(sawLaunchRamp, 'the endless track should generate launch ramps');
 
-console.log('Procedural world tests passed: deterministic seed, four biomes, 26 patterns, 3D elevation, ramps, smooth seams and bounded chunk streaming.');
+console.log('Procedural world tests passed: deterministic seed, four biomes, 34 patterns, sharp left/right corners, 3D elevation, ramps, smooth seams and bounded chunk streaming.');
