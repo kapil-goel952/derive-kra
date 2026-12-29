@@ -1,5 +1,7 @@
-import * as pc from 'playcanvas';
+import type * as pc from 'playcanvas';
+
 import type { TrackWorld } from '../world/track-world';
+
 import type { BiomeId, TrackChunk } from '../world/types';
 
 export interface BiomePalette {
