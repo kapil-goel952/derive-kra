@@ -39,14 +39,22 @@ export class CarController {
     update(input: DrivingInput, deltaTime: number): CarUpdateResult {
         if (this.crashed) return { crashed: true, projection: null };
         const dt = Math.max(0, Math.min(deltaTime, 0.05));
-        const before = this.track.projectPosition(this.state.x, this.state.z);
+        const before = this.track.projectPosition(
+            this.state.x,
+            this.state.z,
+            this.state.distance
+        );
         if (!before) {
             this.crashed = true;
             return { crashed: true, projection: null };
         }
 
         updateCarPhysics(this.state, input, dt, before.surface, before.heading);
-        const projection = this.track.projectPosition(this.state.x, this.state.z);
+        const projection = this.track.projectPosition(
+            this.state.x,
+            this.state.z,
+            this.state.distance
+        );
         if (!projection) {
             this.crashed = true;
             return { crashed: true, projection: null };
