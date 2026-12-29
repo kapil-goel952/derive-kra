@@ -51,7 +51,7 @@ function paletteFor(id: BiomeId): BiomePalette {
         };
     }
     return {
-        ground: color(id === 'snow' ? '#dceaf0' : '#9aabb0'),
+        ground: color('#dceaf0'),
         road: color('#3f4c55'),
         rail: color('#e9f4f7'),
         accent: color('#9fd5e5')
