@@ -1,5 +1,7 @@
 import * as pc from 'playcanvas';
 
+import type { TrackWorld } from '../world/track-world';
+
 import type { BiomePalette } from './biome-manager';
 import { terrainHeightAt } from './terrain-height';
 
@@ -41,7 +43,8 @@ export class TerrainBackdrop {
         centerX: number,
         centerZ: number,
         groundY: number,
-        palette: BiomePalette
+        palette: BiomePalette,
+        world: TrackWorld
     ): void {
         const recenter =
             !Number.isFinite(this.lastX) ||
@@ -50,7 +53,7 @@ export class TerrainBackdrop {
             Math.abs(palette.terrainAmplitude - this.lastAmplitude) >= 0.2;
 
         if (recenter) {
-            this.updateGeometry(centerX, centerZ, palette.terrainAmplitude);
+            this.updateGeometry(centerX, centerZ, groundY, palette.terrainAmplitude, world);
             this.root.setPosition(centerX, groundY - 0.15, centerZ);
             this.lastX = centerX;
             this.lastZ = centerZ;
@@ -74,7 +77,13 @@ export class TerrainBackdrop {
         }
     }
 
-    private updateGeometry(centerX: number, centerZ: number, amplitude: number): void {
+    private updateGeometry(
+        centerX: number,
+        centerZ: number,
+        groundY: number,
+        amplitude: number,
+        world: TrackWorld
+    ): void {
         const positions: number[] = [];
         const normals: number[] = [];
         const indices: number[] = [];
@@ -86,15 +95,29 @@ export class TerrainBackdrop {
                 const localX = -TERRAIN_RADIUS + column * spacing;
                 const worldX = centerX + localX;
                 const worldZ = centerZ + localZ;
-                const y = terrainHeightAt(worldX, worldZ, amplitude);
-                const slopeX = (
-                    terrainHeightAt(worldX + 1, worldZ, amplitude) -
-                    terrainHeightAt(worldX - 1, worldZ, amplitude)
-                ) / 2;
-                const slopeZ = (
-                    terrainHeightAt(worldX, worldZ + 1, amplitude) -
-                    terrainHeightAt(worldX, worldZ - 1, amplitude)
-                ) / 2;
+                const projection = world.projectPosition(worldX, worldZ);
+                const roadHeight = projection?.y ?? groundY;
+                const lateralDistance = Math.abs(projection?.lateralOffset ?? TERRAIN_RADIUS);
+                const roadHalfWidth = projection?.roadHalfWidth ?? 0;
+                const terrainBlend = Math.max(
+                    0,
+                    Math.min(1, (lateralDistance - roadHalfWidth - 3) / 18)
+                );
+                const heightAt = (x: number, z: number): number => {
+                    const nearby = world.projectPosition(x, z);
+                    const nearbyHeight = nearby?.y ?? groundY;
+                    const nearbyOffset = Math.abs(nearby?.lateralOffset ?? TERRAIN_RADIUS);
+                    const nearbyWidth = nearby?.roadHalfWidth ?? 0;
+                    const blend = Math.max(
+                        0,
+                        Math.min(1, (nearbyOffset - nearbyWidth - 3) / 18)
+                    );
+                    return nearbyHeight + terrainHeightAt(x, z, amplitude) * blend - groundY;
+                };
+                const y = roadHeight - groundY +
+                    terrainHeightAt(worldX, worldZ, amplitude) * terrainBlend;
+                const slopeX = (heightAt(worldX + 1, worldZ) - heightAt(worldX - 1, worldZ)) / 2;
+                const slopeZ = (heightAt(worldX, worldZ + 1) - heightAt(worldX, worldZ - 1)) / 2;
                 const normal = new pc.Vec3(-slopeX, 1, -slopeZ).normalize();
 
                 positions.push(localX, y, localZ);
