@@ -5,11 +5,11 @@ import { drawCockpit, drawPlayerCar } from './game/car';
 import { GameState } from './game/core/game-state';
 import { interpolateWorldVehicleState } from './game/rendering/interpolation';
 import type { WorldVehicleRenderState } from './game/rendering/interpolation';
+import { nextRenderScale } from './game/rendering/render-quality';
 import { clipPolygonToDepthRange } from './game/rendering/road-projection';
 import type { CameraSpacePoint } from './game/rendering/road-projection';
-import { createTerrainNoisePattern } from './game/rendering/terrain-noise';
 import { getSceneryLateralOffset, getSceneryPropSize } from './game/rendering/scenery-layout';
-import { nextRenderScale } from './game/rendering/render-quality';
+import { createTerrainNoisePattern } from './game/rendering/terrain-noise';
 import {
     createCarState,
     evaluateRoadBoundary,
