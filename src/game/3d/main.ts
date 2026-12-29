@@ -14,9 +14,12 @@ app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
 app.setCanvasResolution(pc.RESOLUTION_AUTO);
 
 const SEED = 0x51f15e;
+// Start well inside the first road tile so the camera never shows the raw
+// beginning edge of the generated track behind the car.
+const SPAWN_DISTANCE = 42;
 const root = app.root;
 const track = new TrackManager(app, root, SEED);
-const start = track.sampleAt(0);
+const start = track.sampleAt(SPAWN_DISTANCE);
 const controller = new CarController(track, start);
 const car = controller.state;
 
@@ -61,8 +64,8 @@ addCarPart('Cabin', new pc.Vec3(1.5, 0.65, 1.8), new pc.Vec3(0, 1.28, -0.25), gl
 const keys = new Set<string>();
 
 function restart(): void {
-    controller.restart(SEED);
-    hud.textContent = '0 MPH · ' + track.getBiomeName(0) + ' · W/A/S/D or arrows · R restart';
+    controller.restart(SEED, SPAWN_DISTANCE);
+    hud.textContent = '0 MPH · ' + track.getBiomeName(SPAWN_DISTANCE) + ' · W/A/S/D or arrows · R restart';
 }
 
 window.addEventListener('keydown', (event) => {
@@ -104,11 +107,11 @@ function update(deltaTime: number): void {
         track.getBiomeName(car.distance) + ' · W/A/S/D or arrows · R restart';
 }
 
-track.update(0);
+track.update(SPAWN_DISTANCE);
 vehicle.setPosition(car.x, controller.height, car.z);
 camera.setPosition(car.x, controller.height + 6, car.z - 12);
 camera.lookAt(car.x, controller.height + 1, car.z + 7);
-hud.textContent = '0 MPH · ' + track.getBiomeName(0) + ' · W/A/S/D or arrows · R restart';
+hud.textContent = '0 MPH · ' + track.getBiomeName(SPAWN_DISTANCE) + ' · W/A/S/D or arrows · R restart';
 
 app.on('update', update);
 app.start();
