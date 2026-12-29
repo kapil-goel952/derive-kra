@@ -20,9 +20,9 @@ export function readKeyboardInput(keys: ReadonlySet<string>): DrivingInput {
     const left = keys.has('a') || keys.has('arrowleft');
     const right = keys.has('d') || keys.has('arrowright');
     return {
-        // The PlayCanvas car's forward axis is +Z; positive yaw points right.
-        // Negate the keyboard axis so Left/A consistently steers left.
-        steer: left ? 1 : right ? -1 : 0,
+        // The current 3D vehicle/view convention is opposite the raw key axis.
+        // Map left keys to -1 so the car visibly turns left on screen.
+        steer: left ? -1 : right ? 1 : 0,
         throttle: keys.has('w') || keys.has('arrowup'),
         brake: keys.has('s') || keys.has('arrowdown')
     };
@@ -41,6 +41,7 @@ export class CarController {
     constructor(track: TrackManager, start: PathSample | null) {
         this.track = track;
         this.state = createCarState(start?.heading ?? 0, start?.x ?? 0, start?.z ?? 0);
+        this.state.distance = start?.distance ?? 0;
         this.height = start?.y ?? 0;
     }
 
@@ -112,12 +113,12 @@ export class CarController {
         return { crashed: false, projection };
     }
 
-    restart(seed: number): void {
+    restart(seed: number, startDistance = 0): void {
         this.track.reset(seed);
-        const start = this.track.sampleAt(0);
+        const start = this.track.sampleAt(startDistance);
         this.state.x = start?.x ?? 0;
         this.state.z = start?.z ?? 0;
-        this.state.distance = 0;
+        this.state.distance = start?.distance ?? startDistance;
         this.state.speedMph = 0;
         this.state.worldHeading = start?.heading ?? 0;
         this.state.yawRate = 0;
