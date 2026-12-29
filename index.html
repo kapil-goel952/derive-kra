@@ -35,6 +35,16 @@
                 </button>
             </nav>
 
+            <button
+                class="lighting-lab-toggle"
+                id="lighting-lab-toggle"
+                type="button"
+                aria-expanded="false"
+                aria-controls="lighting-lab"
+            >
+                2D LIGHT LAB
+            </button>
+
             <div class="steering-controls" aria-label="Steering controls">
                 <button class="steer-button" type="button" data-steer="-1" aria-label="Steer left">
                     ‹
@@ -63,6 +73,56 @@
                 Drive: W / ↑ · Brake: S / ↓ · Steer: A / D or ← / → · Camera: C
             </div>
         </main>
+
+        <section
+            class="lighting-lab"
+            id="lighting-lab"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="lighting-lab-title"
+            hidden
+        >
+            <div class="lighting-lab-card">
+                <header class="lighting-lab-header">
+                    <div>
+                        <span class="lighting-lab-eyebrow">RENDERING TEST</span>
+                        <h2 id="lighting-lab-title">2D Roughness &amp; Normal Lighting</h2>
+                    </div>
+                    <button class="lighting-lab-close" id="lighting-lab-close" type="button">
+                        Close
+                    </button>
+                </header>
+
+                <p class="lighting-lab-description">
+                    Drag the cyan light across the sample panel. Watch the specular highlight tighten on
+                    smooth areas and spread across rough areas.
+                </p>
+
+                <div class="lighting-lab-stage">
+                    <canvas
+                        id="lighting-lab-canvas"
+                        width="420"
+                        height="280"
+                        aria-label="Lit sprite preview. Drag to move the point light."
+                    ></canvas>
+                    <span class="lighting-lab-marker" id="lighting-lab-marker" aria-hidden="true"></span>
+                </div>
+
+                <div class="lighting-map-legend" aria-label="Sample material maps">
+                    <span><i class="lighting-map-swatch albedo"></i> Base / Albedo</span>
+                    <span><i class="lighting-map-swatch normal"></i> Tangent Normal</span>
+                    <span><i class="lighting-map-swatch roughness"></i> Roughness</span>
+                </div>
+
+                <p class="lighting-lab-map-note">
+                    Normal RGB: tangent-space direction. Roughness: black = polished, white = matte.
+                    The sample maps are generated locally as placeholders.
+                </p>
+                <p class="lighting-lab-status" id="lighting-lab-status" role="status">
+                    Preparing WebGL lighting preview…
+                </p>
+            </div>
+        </section>
 
         <section class="game-over" id="game-over" role="dialog" aria-modal="true" aria-labelledby="game-over-title" hidden>
             <div class="game-over-card">

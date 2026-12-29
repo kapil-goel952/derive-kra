@@ -10,6 +10,7 @@
     "driving:test": "node --experimental-strip-types scripts/test-driving-physics.mjs",
     "fmt": "prettier --check .",
     "fmt:fix": "prettier --write .",
+    "lighting:test": "node --experimental-strip-types scripts/test-lit-sprite-renderer.mjs",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "polish:test": "node --experimental-strip-types scripts/test-render-polish.mjs",

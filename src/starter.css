@@ -382,3 +382,200 @@ button {
         font-size: 17px;
     }
 }
+
+
+.lighting-lab-toggle {
+    position: absolute;
+    top: max(132px, calc(env(safe-area-inset-top) + 122px));
+    right: clamp(12px, 2.6vw, 24px);
+    padding: 9px 12px;
+    border: 1px solid rgba(135, 231, 228, 0.42);
+    border-radius: 10px;
+    background: rgba(8, 33, 42, 0.82);
+    color: #c9fffa;
+    font-size: 10px;
+    font-weight: 900;
+    letter-spacing: 0.07em;
+    cursor: pointer;
+    pointer-events: auto;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+
+.lighting-lab-toggle:hover {
+    background: rgba(12, 61, 70, 0.94);
+}
+
+.lighting-lab-toggle:focus-visible,
+.lighting-lab-close:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 3px;
+}
+
+.lighting-lab[hidden] {
+    display: none;
+}
+
+.lighting-lab {
+    position: fixed;
+    inset: 0;
+    z-index: 15;
+    display: grid;
+    place-items: center;
+    overflow-y: auto;
+    padding: 18px;
+    background: rgba(4, 12, 18, 0.74);
+    backdrop-filter: blur(9px);
+    pointer-events: auto;
+}
+
+.lighting-lab-card {
+    width: min(490px, 100%);
+    max-height: min(92vh, 760px);
+    overflow-y: auto;
+    padding: clamp(17px, 4vw, 25px);
+    border: 1px solid rgba(191, 235, 235, 0.2);
+    border-radius: 20px;
+    background: linear-gradient(145deg, rgba(23, 43, 55, 0.98), rgba(8, 20, 30, 0.98));
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.42);
+    color: #edf8f6;
+}
+
+.lighting-lab-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+}
+
+.lighting-lab-eyebrow {
+    color: #85ddd2;
+    font-size: 9px;
+    font-weight: 900;
+    letter-spacing: 0.16em;
+}
+
+.lighting-lab-header h2 {
+    margin: 6px 0 0;
+    font-size: clamp(17px, 4vw, 22px);
+    line-height: 1.2;
+}
+
+.lighting-lab-close {
+    flex: 0 0 auto;
+    padding: 8px 10px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.07);
+    color: #e8f5f2;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+.lighting-lab-description {
+    margin: 13px 0;
+    color: #b8cccf;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.lighting-lab-stage {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid rgba(137, 210, 213, 0.2);
+    border-radius: 14px;
+    background: #09131d;
+    touch-action: none;
+}
+
+#lighting-lab-canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    touch-action: none;
+    cursor: crosshair;
+}
+
+.lighting-lab-marker {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 17px;
+    height: 17px;
+    border: 2px solid #eaffff;
+    border-radius: 50%;
+    background: #20d4dc;
+    box-shadow: 0 0 0 5px rgba(32, 212, 220, 0.18), 0 0 20px rgba(32, 212, 220, 0.9);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+}
+
+.lighting-map-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 17px;
+    margin-top: 15px;
+    color: #d6e6e5;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.lighting-map-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.lighting-map-swatch {
+    display: inline-block;
+    width: 17px;
+    height: 17px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 5px;
+}
+
+.lighting-map-swatch.albedo {
+    background: linear-gradient(135deg, #b6d8df, #286075 58%, #102b43);
+}
+
+.lighting-map-swatch.normal {
+    background: linear-gradient(135deg, #e58e92, #8199ef 52%, #b7edca);
+}
+
+.lighting-map-swatch.roughness {
+    background: linear-gradient(90deg, #181818, #7f7f7f 55%, #eeeeee);
+}
+
+.lighting-lab-map-note,
+.lighting-lab-status {
+    margin: 13px 0 0;
+    color: #9fb6bd;
+    font-size: 10px;
+    line-height: 1.55;
+}
+
+.lighting-lab-status {
+    color: #8fe3bd;
+}
+
+@media (max-width: 460px) {
+    .lighting-lab-toggle {
+        top: max(130px, calc(env(safe-area-inset-top) + 120px));
+        right: 12px;
+        padding: 8px 9px;
+        font-size: 9px;
+    }
+
+    .lighting-lab {
+        padding: 10px;
+    }
+
+    .lighting-lab-card {
+        border-radius: 16px;
+    }
+
+    .lighting-map-legend {
+        gap: 8px 12px;
+        font-size: 9px;
+    }
+}
