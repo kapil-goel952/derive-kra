@@ -107,6 +107,7 @@ export interface TrackChunk {
     trafficSockets: readonly TrafficSocket[];
     obstacleSockets: readonly ObstacleSocket[];
     roadHalfWidth: number;
+    turnAngle?: number;
     startDistance: number;
     endDistance: number;
     seed: number;
