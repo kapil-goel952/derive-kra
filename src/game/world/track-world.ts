@@ -203,20 +203,35 @@ export class TrackWorld {
     biomeAt(distance: number): BiomeBlend {
         const chunk = this.findChunk(distance) ?? this.activeChunks[0];
         const current = BIOMES[chunk.biomeId];
+        const chunkIndex = this.activeChunks.indexOf(chunk);
+        let transitionChunk: TrackChunk | undefined;
 
-        if (!chunk.transitionFrom) {
+        for (let index = chunkIndex; index >= Math.max(0, chunkIndex - 2); index -= 1) {
+            const candidate = this.activeChunks[index];
+            if (
+                candidate.biomeId === chunk.biomeId &&
+                candidate.transitionFrom !== null
+            ) {
+                transitionChunk = candidate;
+                break;
+            }
+        }
+
+        if (!transitionChunk?.transitionFrom) {
             return { current, previous: null, progress: 1 };
         }
 
-        const blendLength = Math.min(130, chunk.endDistance - chunk.startDistance);
+        // Blend over roughly two full tile lengths. Each recycled tile receives
+        // the palette at its midpoint, giving a gradual visual hand-off.
+        const blendLength = 420;
         const progress = Math.max(
             0,
-            Math.min(1, (distance - chunk.startDistance) / blendLength)
+            Math.min(1, (distance - transitionChunk.startDistance) / blendLength)
         );
 
         return {
             current,
-            previous: BIOMES[chunk.transitionFrom],
+            previous: BIOMES[transitionChunk.transitionFrom],
             progress
         };
     }
