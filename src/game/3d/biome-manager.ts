@@ -1,5 +1,4 @@
 import * as pc from 'playcanvas';
-import { BIOMES } from '../world/biomes';
 import type { TrackWorld } from '../world/track-world';
 import type { BiomeId, TrackChunk } from '../world/types';
 
@@ -35,7 +34,6 @@ function mix(from: pc.Color, to: pc.Color, amount: number): pc.Color {
 }
 
 function paletteFor(id: BiomeId): BiomePalette {
-    const biome = BIOMES[id];
     if (id === 'desert') {
         return {
             ground: color('#c78a4c'),
