@@ -42,8 +42,8 @@ export class TrackManager {
         return this.world.sampleAt(distance);
     }
 
-    projectPosition(x: number, z: number): TrackProjection | null {
-        return this.world.projectPosition(x, z);
+    projectPosition(x: number, z: number, preferredDistance?: number): TrackProjection | null {
+        return this.world.projectPosition(x, z, preferredDistance);
     }
 
     getBiomeName(distance: number): string {
