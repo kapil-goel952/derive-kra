@@ -4,11 +4,9 @@ import { CarController, readKeyboardInput } from './car-controller';
 import { TrackManager } from './track-manager';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#application-canvas');
-const hud = document.querySelector<HTMLElement>('#hud');
-const restartButton = document.querySelector<HTMLButtonElement>('#restart-button');
-if (!canvas || !hud || !restartButton) {
-    throw new Error('The game canvas or HUD elements are missing.');
-}
+const hud = document.querySelector<HTMLElement>('#hud')!;
+const restartButton = document.querySelector<HTMLButtonElement>('#restart-button')!;
+if (!canvas) throw new Error('The game canvas is missing.');
 
 const controlButtons = Array.from(
     document.querySelectorAll<HTMLButtonElement>('[data-control]')
