@@ -1,12 +1,18 @@
 import assert from 'node:assert/strict';
 
 import { CameraRig } from '../src/game/camera-rig.ts';
+import { readKeyboardInput } from '../src/game/3d/car-controller.ts';
 import {
     createCarState,
     evaluateRoadBoundary,
     normalizeAngle,
     updateCarPhysics
 } from '../src/game/vehicle/arcade-physics.ts';
+
+assert.equal(readKeyboardInput(new Set(['a'])).steer, 1, 'A should use the inverted left steering axis');
+assert.equal(readKeyboardInput(new Set(['arrowleft'])).steer, 1, 'Left arrow should steer left');
+assert.equal(readKeyboardInput(new Set(['d'])).steer, -1, 'D should steer right');
+assert.equal(readKeyboardInput(new Set(['arrowright'])).steer, -1, 'Right arrow should steer right');
 
 const parkedCar = createCarState(0, 0, 0);
 assert.equal(parkedCar.speedMph, 0, 'a new run must start stationary');
