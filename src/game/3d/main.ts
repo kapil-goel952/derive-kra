@@ -1,11 +1,11 @@
 import * as pc from 'playcanvas';
 
-import { GameState } from './core/game-state';
-import { TrackWorld } from './world/track-world';
-import { createCarState, evaluateRoadBoundary, updateCarPhysics } from './vehicle/arcade-physics';
+import { GameState } from '../core/game-state';
+import { TrackWorld } from '../world/track-world';
+import { createCarState, evaluateRoadBoundary, updateCarPhysics } from '../vehicle/arcade-physics';
 import type { DrivingInput } from './vehicle/arcade-physics';
 import { createMapReadyMaterial } from './pbr-materials';
-import type { PathSample, TrackChunk } from './world/types';
+import type { PathSample, TrackChunk } from '../world/types';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#application-canvas');
 if (!canvas) throw new Error('Missing game canvas.');
@@ -30,10 +30,10 @@ const app = new pc.Application(canvas, {
 app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
 app.setCanvasResolution(pc.RESOLUTION_AUTO);
 app.scene.ambientLight = new pc.Color(0.48, 0.52, 0.58);
-app.scene.fog = pc.FOG_EXP;
+Reflect.set(app.scene, 'fog', pc.FOG_EXP);
 app.scene.fogDensity = 0.0018;
 app.scene.fogColor = new pc.Color(0.62, 0.72, 0.78);
-app.scene.shadowType = pc.SHADOW_PCF3;
+
 
 const world = new TrackWorld(0x51f15e);
 const initial = world.sampleAt(0);
@@ -59,7 +59,8 @@ sun.addComponent('light', {
     castShadows: true,
     shadowResolution: 1024,
     shadowDistance: 180,
-    normalOffsetBias: 0.04
+    normalOffsetBias: 0.04,
+    shadowType: pc.SHADOW_PCF3
 });
 sun.setLocalEulerAngles(48, -32, 0);
 root.addChild(sun);
@@ -82,7 +83,6 @@ const asphalt = material(new pc.Color(0.105, 0.12, 0.14), 0.92);
 const roadEdge = material(new pc.Color(0.84, 0.82, 0.72), 0.8);
 const lanePaint = material(new pc.Color(0.95, 0.91, 0.72), 0.65);
 const grass = material(new pc.Color(0.19, 0.31, 0.16), 1);
-const shoulder = material(new pc.Color(0.42, 0.35, 0.24), 1);
 const carPaint = material(new pc.Color(0.82, 0.12, 0.055), 0.26, 0.62);
 const glass = material(new pc.Color(0.08, 0.17, 0.23), 0.18, 0.28);
 const rubber = material(new pc.Color(0.025, 0.03, 0.035), 0.98);
@@ -90,7 +90,7 @@ const bark = material(new pc.Color(0.22, 0.12, 0.065), 1);
 const foliage = material(new pc.Color(0.12, 0.3, 0.13), 0.96);
 const rockMaterial = material(new pc.Color(0.35, 0.36, 0.34), 1);
 
-function addPrimitive(parent: pc.Entity, name: string, type: string, scale: pc.Vec3, mat: pc.StandardMaterial, position = new pc.Vec3()): pc.Entity {
+type PrimitiveType = 'box' | 'capsule' | 'cone' | 'cylinder' | 'sphere' | 'plane' | 'torus';\n\nfunction addPrimitive(parent: pc.Entity, name: string, type: PrimitiveType, scale: pc.Vec3, mat: pc.StandardMaterial, position = new pc.Vec3()): pc.Entity {
     const entity = new pc.Entity(name);
     entity.addComponent('model', { type });
     entity.model!.material = mat;
@@ -298,7 +298,6 @@ restartButton.addEventListener('click', () => {
 
 let cameraPosition = new pc.Vec3(0, 8, -15);
 let cameraTarget = new pc.Vec3(0, 1, 8);
-let lastTime = 0;
 let fpsAccumulator = 0;
 let fpsFrames = 0;
 
@@ -319,11 +318,11 @@ function updateCamera(dt: number): void {
 }
 
 function updateHud(): void {
-    speedHud.textContent = Math.round(car.speedMph).toString();
-    distanceHud.textContent = Math.floor(car.distance).toLocaleString() + ' m';
-    biomeHud.textContent = world.biomeAt(car.distance).current.name;
-    cameraHud.textContent = chaseCamera ? '3rd person camera · 3D' : '1st person camera · 3D';
-    roadHud.textContent = 'ROAD · ' + (car.lateralPosition < 0.9 && car.lateralPosition > -0.9 ? 'GOOD GRIP' : 'LOW GRIP');
+    speedHud!.textContent = Math.round(car.speedMph).toString();
+    distanceHud!.textContent = Math.floor(car.distance).toLocaleString() + ' m';
+    biomeHud!.textContent = world.biomeAt(car.distance).current.name;
+    cameraHud!.textContent = chaseCamera ? '3rd person camera · 3D' : '1st person camera · 3D';
+    roadHud!.textContent = 'ROAD · ' + (car.lateralPosition < 0.9 && car.lateralPosition > -0.9 ? 'GOOD GRIP' : 'LOW GRIP');
 }
 
 function update(delta: number): void {
@@ -337,9 +336,9 @@ function update(delta: number): void {
         const result = evaluateRoadBoundary(car, projection.lateralOffset / Math.max(0.1, projection.roadHalfWidth), projection.heading, projection.roadHalfWidth, dt);
         if (result.crashed) {
             state.finish('off-road');
-            gameOverTitle.textContent = 'You left the road!';
-            gameOverMessage.textContent = 'You crossed the track boundary. Try braking before the next corner.';
-            gameOver.hidden = false;
+            gameOverTitle!.textContent = 'You left the road!';
+            gameOverMessage!.textContent = 'You crossed the track boundary. Try braking before the next corner.';
+            gameOver!.hidden = false;
         }
     }
     car.distance += (car.speedMph * 0.44704) * dt;
