@@ -120,7 +120,11 @@ export class TrackWorld {
     }
 
 
-    projectPosition(worldX: number, worldZ: number): TrackProjection | null {
+    projectPosition(
+        worldX: number,
+        worldZ: number,
+        preferredDistance?: number
+    ): TrackProjection | null {
         let bestDistanceSquared = Number.POSITIVE_INFINITY;
         let bestProjection: TrackProjection | null = null;
 
@@ -149,6 +153,15 @@ export class TrackWorld {
                 const closestZ = start.z + segmentZ * progress;
                 const differenceX = worldX - closestX;
                 const differenceZ = worldZ - closestZ;
+                const candidateDistance =
+                    start.distance + (end.distance - start.distance) * progress;
+                if (
+                    preferredDistance !== undefined &&
+                    Math.abs(candidateDistance - preferredDistance) > 90
+                ) {
+                    continue;
+                }
+
                 const distanceSquared =
                     differenceX * differenceX + differenceZ * differenceZ;
 
@@ -170,7 +183,7 @@ export class TrackWorld {
                     x: closestX,
                     z: closestZ,
                     heading,
-                    distance: start.distance + (end.distance - start.distance) * progress,
+                    distance: candidateDistance,
                     lateralOffset: differenceX * rightX + differenceZ * rightZ,
                     roadHalfWidth: chunk.roadHalfWidth,
                     surface: chunk.surface,
