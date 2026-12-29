@@ -3,11 +3,13 @@ import {
     evaluateRoadBoundary,
     updateCarPhysics
 } from '../vehicle/arcade-physics';
-import type { CarState, DrivingInput } from '../vehicle/arcade-physics';
-
-import type { PathSample, TrackProjection } from '../world/types';
 
 import type { TrackManager } from './track-manager';
+
+type CarState = ReturnType<typeof createCarState>;
+type DrivingInput = Parameters<typeof updateCarPhysics>[1];
+type PathSample = ReturnType<TrackManager['sampleAt']>;
+type TrackProjection = NonNullable<ReturnType<TrackManager['projectPosition']>>;
 
 export interface CarUpdateResult {
     crashed: boolean;
