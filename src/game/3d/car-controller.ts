@@ -1,0 +1,117 @@
+import type { DrivingInput, CarState } from '../vehicle/arcade-physics';
+import { createCarState, evaluateRoadBoundary, updateCarPhysics } from '../vehicle/arcade-physics';
+import type { PathSample, TrackProjection } from '../world/types';
+import type { TrackManager } from './track-manager';
+
+export interface CarUpdateResult {
+    crashed: boolean;
+    projection: TrackProjection | null;
+}
+
+export function readKeyboardInput(keys: ReadonlySet<string>): DrivingInput {
+    const left = keys.has('a') || keys.has('arrowleft');
+    const right = keys.has('d') || keys.has('arrowright');
+    return {
+        // The PlayCanvas car's forward axis is +Z; positive yaw points right.
+        // Negate the keyboard axis so Left/A consistently steers left.
+        steer: left ? 1 : right ? -1 : 0,
+        throttle: keys.has('w') || keys.has('arrowup'),
+        brake: keys.has('s') || keys.has('arrowdown')
+    };
+}
+
+export class CarController {
+    readonly state: CarState;
+    height = 0;
+    verticalVelocity = 0;
+    pitch = 0;
+    bank = 0;
+    airborne = false;
+    crashed = false;
+
+    constructor(private readonly track: TrackManager, start: PathSample | null) {
+        this.state = createCarState(start?.heading ?? 0, start?.x ?? 0, start?.z ?? 0);
+        this.height = start?.y ?? 0;
+    }
+
+    update(input: DrivingInput, deltaTime: number): CarUpdateResult {
+        if (this.crashed) return { crashed: true, projection: null };
+        const dt = Math.max(0, Math.min(deltaTime, 0.05));
+        const before = this.track.projectPosition(this.state.x, this.state.z);
+        if (!before) {
+            this.crashed = true;
+            return { crashed: true, projection: null };
+        }
+
+        updateCarPhysics(this.state, input, dt, before.surface, before.heading);
+        const projection = this.track.projectPosition(this.state.x, this.state.z);
+        if (!projection) {
+            this.crashed = true;
+            return { crashed: true, projection: null };
+        }
+
+        this.state.distance = projection.distance;
+        const boundary = evaluateRoadBoundary(
+            this.state,
+            projection.lateralOffset / projection.roadHalfWidth,
+            projection.heading,
+            projection.roadHalfWidth,
+            dt
+        );
+        if (boundary.crashed) {
+            this.crashed = true;
+            return { crashed: true, projection };
+        }
+
+        const groundHeight = projection.y ?? 0;
+        const roadPitch = projection.pitch ?? 0;
+        this.pitch = roadPitch;
+        this.bank = projection.bank ?? 0;
+
+        if (
+            !this.airborne &&
+            projection.launchRamp === true &&
+            roadPitch > 0.12 &&
+            this.state.speedMph > 38
+        ) {
+            const speed = this.state.speedMph * 0.44704;
+            this.verticalVelocity = Math.max(3.5, speed * Math.sin(roadPitch) * 0.9);
+            this.airborne = true;
+        }
+
+        if (this.airborne) {
+            this.verticalVelocity -= 22 * dt;
+            this.height += this.verticalVelocity * dt;
+            if (this.height <= groundHeight) {
+                this.height = groundHeight;
+                this.verticalVelocity = 0;
+                this.airborne = false;
+            }
+        } else {
+            this.height = groundHeight;
+        }
+
+        return { crashed: false, projection };
+    }
+
+    restart(seed: number): void {
+        this.track.reset(seed);
+        const start = this.track.sampleAt(0);
+        this.state.x = start?.x ?? 0;
+        this.state.z = start?.z ?? 0;
+        this.state.distance = 0;
+        this.state.speedMph = 0;
+        this.state.worldHeading = start?.heading ?? 0;
+        this.state.yawRate = 0;
+        this.state.steeringAngle = 0;
+        this.state.headingAngle = 0;
+        this.state.lateralPosition = 0;
+        this.state.offRoadTime = 0;
+        this.height = start?.y ?? 0;
+        this.verticalVelocity = 0;
+        this.pitch = 0;
+        this.bank = 0;
+        this.airborne = false;
+        this.crashed = false;
+    }
+}
