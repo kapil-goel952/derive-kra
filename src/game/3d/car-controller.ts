@@ -22,6 +22,7 @@ export function readKeyboardInput(keys: ReadonlySet<string>): DrivingInput {
 
 export class CarController {
     readonly state: CarState;
+    private readonly track: TrackManager;
     height = 0;
     verticalVelocity = 0;
     pitch = 0;
@@ -29,7 +30,8 @@ export class CarController {
     airborne = false;
     crashed = false;
 
-    constructor(private readonly track: TrackManager, start: PathSample | null) {
+    constructor(track: TrackManager, start: PathSample | null) {
+        this.track = track;
         this.state = createCarState(start?.heading ?? 0, start?.x ?? 0, start?.z ?? 0);
         this.height = start?.y ?? 0;
     }
