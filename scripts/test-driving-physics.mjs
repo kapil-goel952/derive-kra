@@ -40,10 +40,18 @@ assert.equal(spawnResetCalled, true, 'R restart should reset the track generator
 const parkedCar = createCarState(0, 0, 0);
 assert.equal(parkedCar.speedMph, 0, 'a new run must start stationary');
 for (let frame = 0; frame < 180; frame += 1) {
-    updateCarPhysics(parkedCar, { steer: 0, throttle: false, brake: false }, 1 / 60, 'asphalt', 0);
+    updateCarPhysics(parkedCar, { steer: 0, throttle: false, brake: false }, 1 / 60, 'asphalt', 0.35);
 }
 assert.equal(parkedCar.speedMph, 0, 'the car must remain stationary without throttle');
 assert.equal(parkedCar.z, 0, 'the car must not travel without throttle');
+assert.equal(parkedCar.worldHeading, 0, 'a curving road must not auto-rotate an unsteered car');
+
+const reverseCar = createCarState(0, 0, 0);
+for (let frame = 0; frame < 90; frame += 1) {
+    updateCarPhysics(reverseCar, { steer: 0, throttle: false, brake: true }, 1 / 60, 'asphalt', 0);
+}
+assert.ok(reverseCar.speedMph < -5, 'holding brake at a standstill should engage reverse');
+assert.ok(reverseCar.z < -1, 'reverse should move the car backwards');
 
 const straightCar = createCarState(0, 0, 0);
 for (let frame = 0; frame < 120; frame += 1) {
@@ -73,11 +81,10 @@ for (let frame = 0; frame < 90; frame += 1) {
     updateCarPhysics(leftCar, { steer: 0 }, 1 / 60, 'asphalt', 0);
 }
 assert.ok(Math.abs(leftCar.steeringAngle) < 0.002, 'steering should return to centre after release');
-assert.ok(Math.abs(leftCar.yawRate) < 0.03, 'yaw should settle instead of continuing to rotate');
-assert.ok(Math.abs(normalizeAngle(leftCar.worldHeading)) < 0.04, 'the car should realign with a straight road after release');
+assert.ok(Math.abs(leftCar.yawRate) < 0.03, 'yaw should settle after steering is released');
 assert.ok(
-    Math.abs(normalizeAngle(leftCar.worldHeading - headingAfterInput)) > 0.05,
-    'release stability should unwind the turn rather than leave a permanent sideways heading'
+    Math.abs(normalizeAngle(leftCar.worldHeading - headingAfterInput)) < 0.04,
+    'the car should retain its independent heading instead of auto-aligning with the road'
 );
 
 const offsetCar = createCarState(0, 0, 0);
