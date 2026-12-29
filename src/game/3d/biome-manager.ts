@@ -8,6 +8,7 @@ export interface BiomePalette {
     road: pc.Color;
     rail: pc.Color;
     accent: pc.Color;
+    terrainAmplitude: number;
 }
 
 export interface TileMaterials {
@@ -40,7 +41,8 @@ function paletteFor(id: BiomeId): BiomePalette {
             ground: color('#c78a4c'),
             road: color('#393b3e'),
             rail: color('#d7a66c'),
-            accent: color('#e8b76f')
+            accent: color('#e8b76f'),
+            terrainAmplitude: 9
         };
     }
     if (id === 'jungle') {
@@ -48,20 +50,26 @@ function paletteFor(id: BiomeId): BiomePalette {
             ground: color('#477447'),
             road: color('#343b35'),
             rail: color('#a7b47b'),
-            accent: color('#7eaa55')
+            accent: color('#7eaa55'),
+            terrainAmplitude: 6
         };
     }
     return {
         ground: color('#dceaf0'),
         road: color('#3f4c55'),
         rail: color('#e9f4f7'),
-        accent: color('#9fd5e5')
+        accent: color('#9fd5e5'),
+        terrainAmplitude: id === 'mountain' ? 8 : 7
     };
 }
 
 export class BiomeManager {
     getPalette(world: TrackWorld, chunk: TrackChunk): BiomePalette {
-        const blend = world.biomeAt((chunk.startDistance + chunk.endDistance) * 0.5);
+        return this.getPaletteAt(world, (chunk.startDistance + chunk.endDistance) * 0.5);
+    }
+
+    getPaletteAt(world: TrackWorld, distance: number): BiomePalette {
+        const blend = world.biomeAt(distance);
         const current = paletteFor(blend.current.id);
         if (!blend.previous || blend.progress >= 1) return current;
 
@@ -70,7 +78,9 @@ export class BiomeManager {
             ground: mix(previous.ground, current.ground, blend.progress),
             road: mix(previous.road, current.road, blend.progress),
             rail: mix(previous.rail, current.rail, blend.progress),
-            accent: mix(previous.accent, current.accent, blend.progress)
+            accent: mix(previous.accent, current.accent, blend.progress),
+            terrainAmplitude: previous.terrainAmplitude +
+                (current.terrainAmplitude - previous.terrainAmplitude) * blend.progress
         };
     }
 
