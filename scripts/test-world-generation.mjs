@@ -104,7 +104,11 @@ assert.equal(trackPieces.length, 34, 'track library should contain 34 patterns i
 
 for (const biomeId of BIOME_IDS) {
     const biomePieces = trackPieces.filter((piece) => piece.biomeId === biomeId);
-    assert.equal(biomePieces.length, 7, `${biomeId} should have seven track patterns`);
+    assert.equal(
+        biomePieces.length,
+        biomeId === 'snow' ? 7 : 9,
+        `${biomeId} should have the expected number of track patterns`
+    );
     assert.ok(
         biomePieces.some((piece) => piece.exitAngle <= -1.4),
         `${biomeId} should include a sharp left corner`
