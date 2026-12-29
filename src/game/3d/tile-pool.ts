@@ -60,6 +60,13 @@ function bank(point: PathSample): number {
     return point.bank ?? 0;
 }
 
+function kindHeight(kind: PropKind): number {
+    if (kind === 'pine' || kind === 'snow-pine') return 2.6;
+    if (kind === 'deciduous' || kind === 'cactus') return 1.5;
+    if (kind === 'mesa') return 1.8;
+    return 0.65;
+}
+
 export class TilePool {
     private readonly freeTiles: TrackTile[] = [];
     private readonly freeProps = new Map<PropKind, pc.Entity[]>();
@@ -208,20 +215,18 @@ export class TilePool {
                 (previous * 2) + 1, roadBase, roadBase + 1
             );
             terrainIndices.push(
-                (previous * 2), (previous * 2) + 1, terrainBase,
-                (previous * 2) + 1, terrainBase + 1, terrainBase
+                (previous * 2), terrainBase, (previous * 2) + 1,
+                (previous * 2) + 1, terrainBase, terrainBase + 1
             );
 
             const railBase = index * 4;
             const previousRail = previous * 4;
-            for (const offset of [0, 2]) {
-                railIndices.push(
-                    previousRail + offset, railBase + offset,
-                    previousRail + offset + 1,
-                    previousRail + offset + 1, railBase + offset,
-                    railBase + offset + 1
-                );
-            }
+            railIndices.push(
+                previousRail, railBase, previousRail + 1,
+                previousRail + 1, railBase, railBase + 1,
+                previousRail + 2, previousRail + 3, railBase + 2,
+                previousRail + 3, railBase + 3, railBase + 2
+            );
         }
 
         writeMesh(tile.roadMesh, roadPositions, roadNormals, roadIndices);
@@ -257,12 +262,13 @@ export class TilePool {
             const rightX = Math.cos(point.heading);
             const rightZ = -Math.sin(point.heading);
             const scale = 0.75 + random() * 0.9;
+            const propHeight = kindHeight(tile.props.length >= 0 ? this.getPropKind(entity, kinds) : kinds[0]);
+            entity.setLocalScale(scale, scale, scale);
             entity.setPosition(
                 point.x + rightX * offset * side,
-                height(point),
+                height(point) + propHeight * scale,
                 point.z + rightZ * offset * side
             );
-            entity.setLocalScale(scale, scale, scale);
             entity.setLocalEulerAngles(0, random() * 360, 0);
             entity.enabled = true;
             tile.props.push({ entity, kind: this.getPropKind(entity, kinds) });
