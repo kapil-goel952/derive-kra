@@ -63,20 +63,13 @@ function bank(point: PathSample): number {
     return point.bank ?? 0;
 }
 
-function kindHeight(kind: PropKind): number {
-    if (kind === 'pine' || kind === 'snow-pine') return 2.6;
-    if (kind === 'deciduous' || kind === 'cactus') return 1.5;
-    if (kind === 'mesa') return 1.8;
-    return 0.65;
-}
-
 export class TilePool {
     private readonly app: pc.Application;
     private readonly parent: pc.Entity;
     private readonly capacity: number;
     private readonly freeTiles: TrackTile[] = [];
     private readonly freeProps = new Map<PropKind, pc.Entity[]>();
-    private readonly propMaterials = new Map<PropKind, pc.StandardMaterial>();
+    private readonly propMaterials = new Map<string, pc.StandardMaterial>();
     private readonly activeTiles = new Set<TrackTile>();
 
     constructor(app: pc.Application, parent: pc.Entity, capacity = MAX_TILES) {
@@ -283,7 +276,6 @@ export class TilePool {
             const rightZ = -Math.sin(point.heading);
             const scale = 0.75 + random() * 0.9;
             const propKind = this.getPropKind(entity, kinds);
-            const propHeight = kindHeight(propKind);
             const lateralOffset = offset * side;
             const terrainAmplitude = chunk.biomeId === 'desert' ? 3.2
                 : chunk.biomeId === 'jungle' ? 1.35 : 2.1;
@@ -295,7 +287,7 @@ export class TilePool {
             entity.setPosition(
                 point.x + rightX * lateralOffset,
                 height(point) + Math.sin(bank(point)) * lateralOffset - 0.15 +
-                    terrainHeight + propHeight * scale,
+                    terrainHeight,
                 point.z + rightZ * lateralOffset
             );
             entity.setLocalEulerAngles(0, random() * 360, 0);
@@ -316,34 +308,109 @@ export class TilePool {
         return entity;
     }
 
+    private getPropMaterial(key: string, hexColor: string): pc.StandardMaterial {
+        let material = this.propMaterials.get(key);
+        if (material) return material;
+
+        const hex = hexColor.replace('#', '');
+        material = createMaterial(new pc.Color(
+            Number.parseInt(hex.slice(0, 2), 16) / 255,
+            Number.parseInt(hex.slice(2, 4), 16) / 255,
+            Number.parseInt(hex.slice(4, 6), 16) / 255
+        ));
+        this.propMaterials.set(key, material);
+        return material;
+    }
+
+    private addPropPart(
+        parent: pc.Entity,
+        name: string,
+        type: 'box' | 'cone' | 'cylinder' | 'sphere',
+        position: pc.Vec3,
+        scale: pc.Vec3,
+        material: pc.StandardMaterial
+    ): void {
+        const part = new pc.Entity(name);
+        part.addComponent('model', { type });
+        part.setLocalPosition(position);
+        part.setLocalScale(scale);
+        part.model!.material = material;
+        parent.addChild(part);
+    }
+
     private createProp(kind: PropKind): pc.Entity {
         const entity = new pc.Entity('PooledEnvironmentProp');
-        const type = kind === 'pine' || kind === 'snow-pine' || kind === 'cactus'
-            ? 'cone'
-            : kind === 'deciduous' || kind === 'boulder' || kind === 'snow-rock'
-                ? 'sphere'
-                : 'box';
-        entity.addComponent('model', { type });
         const colors: Record<PropKind, string> = {
-            pine: '#285b39',
-            deciduous: '#4f8a43',
+            pine: '#2c6840',
+            deciduous: '#5b9146',
             boulder: '#77756e',
             cactus: '#3d7845',
             mesa: '#a94e2e',
             'snow-pine': '#d9edf0',
             'snow-rock': '#e8f1f4'
         };
-        let material = this.propMaterials.get(kind);
-        if (!material) {
-            const hex = colors[kind].slice(1);
-            material = createMaterial(new pc.Color(
-                Number.parseInt(hex.slice(0, 2), 16) / 255,
-                Number.parseInt(hex.slice(2, 4), 16) / 255,
-                Number.parseInt(hex.slice(4, 6), 16) / 255
-            ));
-            this.propMaterials.set(kind, material);
+        const foliage = this.getPropMaterial(kind, colors[kind]);
+        const bark = this.getPropMaterial('tree-bark', '#6c4a32');
+
+        if (kind === 'pine' || kind === 'snow-pine') {
+            this.addPropPart(
+                entity, 'TreeTrunk', 'cylinder',
+                new pc.Vec3(0, 0.8, 0), new pc.Vec3(0.25, 1.6, 0.25), bark
+            );
+            this.addPropPart(
+                entity, 'LowerPineCanopy', 'cone',
+                new pc.Vec3(0, 1.65, 0), new pc.Vec3(1.45, 1.7, 1.45), foliage
+            );
+            this.addPropPart(
+                entity, 'UpperPineCanopy', 'cone',
+                new pc.Vec3(0, 2.45, 0), new pc.Vec3(1.02, 1.35, 1.02), foliage
+            );
+        } else if (kind === 'deciduous') {
+            this.addPropPart(
+                entity, 'TreeTrunk', 'cylinder',
+                new pc.Vec3(0, 0.85, 0), new pc.Vec3(0.28, 1.7, 0.28), bark
+            );
+            this.addPropPart(
+                entity, 'LeafCanopy', 'sphere',
+                new pc.Vec3(0, 2.15, 0), new pc.Vec3(1.55, 1.65, 1.55), foliage
+            );
+        } else if (kind === 'cactus') {
+            this.addPropPart(
+                entity, 'CactusStem', 'cylinder',
+                new pc.Vec3(0, 1.05, 0), new pc.Vec3(0.34, 2.1, 0.34), foliage
+            );
+            this.addPropPart(
+                entity, 'CactusLeftArm', 'box',
+                new pc.Vec3(-0.42, 1.1, 0), new pc.Vec3(0.2, 0.9, 0.2), foliage
+            );
+            this.addPropPart(
+                entity, 'CactusLeftBend', 'box',
+                new pc.Vec3(-0.27, 1.45, 0), new pc.Vec3(0.52, 0.18, 0.2), foliage
+            );
+            this.addPropPart(
+                entity, 'CactusRightArm', 'box',
+                new pc.Vec3(0.44, 1.55, 0), new pc.Vec3(0.2, 0.85, 0.2), foliage
+            );
+            this.addPropPart(
+                entity, 'CactusRightBend', 'box',
+                new pc.Vec3(0.29, 1.9, 0), new pc.Vec3(0.52, 0.18, 0.2), foliage
+            );
+        } else if (kind === 'mesa') {
+            this.addPropPart(
+                entity, 'MesaBase', 'box',
+                new pc.Vec3(0, 1, 0), new pc.Vec3(2.4, 2, 2.4), foliage
+            );
+            this.addPropPart(
+                entity, 'MesaTop', 'box',
+                new pc.Vec3(0, 2.15, 0), new pc.Vec3(3, 0.3, 2.8), foliage
+            );
+        } else {
+            this.addPropPart(
+                entity, 'LowPolyRock', 'sphere',
+                new pc.Vec3(0, 0.55, 0), new pc.Vec3(1.3, 1.05, 1.45), foliage
+            );
         }
-        entity.model!.material = material;
+
         (entity as pc.Entity & { __propKind?: PropKind }).__propKind = kind;
         this.parent.addChild(entity);
         entity.enabled = false;
