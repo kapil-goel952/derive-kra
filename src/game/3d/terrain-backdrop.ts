@@ -29,7 +29,6 @@ export class TerrainBackdrop {
         this.root = new pc.Entity('FollowTerrainBackdrop');
         this.mesh = new pc.Mesh(app.graphicsDevice);
         this.material = createMaterial(new pc.Color(0.35, 0.45, 0.32));
-        this.updateGeometry(0, 0, 7);
 
         const surface = new pc.Entity('HorizonTerrainSurface');
         surface.addComponent('render', {
@@ -86,6 +85,7 @@ export class TerrainBackdrop {
     ): void {
         const positions: number[] = [];
         const normals: number[] = [];
+        const heights: number[] = [];
         const indices: number[] = [];
         const spacing = (TERRAIN_RADIUS * 2) / GRID_SEGMENTS;
 
@@ -103,29 +103,32 @@ export class TerrainBackdrop {
                     0,
                     Math.min(1, (lateralDistance - roadHalfWidth - 3) / 18)
                 );
-                const heightAt = (x: number, z: number): number => {
-                    const nearby = world.projectPosition(x, z);
-                    const nearbyHeight = nearby?.y ?? groundY;
-                    const nearbyOffset = Math.abs(nearby?.lateralOffset ?? TERRAIN_RADIUS);
-                    const nearbyWidth = nearby?.roadHalfWidth ?? 0;
-                    const blend = Math.max(
-                        0,
-                        Math.min(1, (nearbyOffset - nearbyWidth - 3) / 18)
-                    );
-                    return nearbyHeight + terrainHeightAt(x, z, amplitude) * blend - groundY;
-                };
                 const y = roadHeight - groundY +
                     terrainHeightAt(worldX, worldZ, amplitude) * terrainBlend;
-                const slopeX = (heightAt(worldX + 1, worldZ) - heightAt(worldX - 1, worldZ)) / 2;
-                const slopeZ = (heightAt(worldX, worldZ + 1) - heightAt(worldX, worldZ - 1)) / 2;
-                const normal = new pc.Vec3(-slopeX, 1, -slopeZ).normalize();
 
                 positions.push(localX, y, localZ);
-                normals.push(normal.x, normal.y, normal.z);
+                heights.push(y);
             }
         }
 
         const stride = GRID_SEGMENTS + 1;
+        for (let row = 0; row <= GRID_SEGMENTS; row += 1) {
+            for (let column = 0; column <= GRID_SEGMENTS; column += 1) {
+                const left = Math.max(0, column - 1);
+                const right = Math.min(GRID_SEGMENTS, column + 1);
+                const back = Math.max(0, row - 1);
+                const front = Math.min(GRID_SEGMENTS, row + 1);
+                const slopeX = (
+                    heights[row * stride + right] - heights[row * stride + left]
+                ) / ((right - left) * spacing || 1);
+                const slopeZ = (
+                    heights[front * stride + column] - heights[back * stride + column]
+                ) / ((front - back) * spacing || 1);
+                const normal = new pc.Vec3(-slopeX, 1, -slopeZ).normalize();
+                normals.push(normal.x, normal.y, normal.z);
+            }
+        }
+
         for (let row = 0; row < GRID_SEGMENTS; row += 1) {
             for (let column = 0; column < GRID_SEGMENTS; column += 1) {
                 const topLeft = row * stride + column;
