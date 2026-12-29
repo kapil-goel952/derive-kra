@@ -4,8 +4,15 @@ import { CarController, readKeyboardInput } from './car-controller';
 import { TrackManager } from './track-manager';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#application-canvas');
-const hud = document.querySelector<HTMLElement>('#hud')!;
-if (!canvas) throw new Error('Game canvas is missing.');
+const hud = document.querySelector<HTMLElement>('#hud');
+const restartButton = document.querySelector<HTMLButtonElement>('#restart-button');
+if (!canvas || !hud || !restartButton) {
+    throw new Error('The game canvas or HUD elements are missing.');
+}
+
+const controlButtons = Array.from(
+    document.querySelectorAll<HTMLButtonElement>('[data-control]')
+);
 
 const app = new pc.Application(canvas, {
     graphicsDeviceOptions: { antialias: false, powerPreference: 'high-performance' }
@@ -14,8 +21,6 @@ app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
 app.setCanvasResolution(pc.RESOLUTION_AUTO);
 
 const SEED = 0x51f15e;
-// Start well inside the first road tile so the camera never shows the raw
-// beginning edge of the generated track behind the car.
 const SPAWN_DISTANCE = 42;
 const root = app.root;
 const track = new TrackManager(app, root, SEED);
@@ -49,7 +54,12 @@ root.addChild(camera);
 const vehicle = new pc.Entity('Car');
 root.addChild(vehicle);
 
-function addCarPart(name: string, scale: pc.Vec3, position: pc.Vec3, mat: pc.StandardMaterial): void {
+function addCarPart(
+    name: string,
+    scale: pc.Vec3,
+    position: pc.Vec3,
+    mat: pc.StandardMaterial
+): void {
     const part = new pc.Entity(name);
     part.addComponent('model', { type: 'box' });
     part.setLocalScale(scale);
@@ -61,36 +71,132 @@ function addCarPart(name: string, scale: pc.Vec3, position: pc.Vec3, mat: pc.Sta
 addCarPart('Body', new pc.Vec3(2, 0.65, 4), new pc.Vec3(0, 0.65, 0), carMaterial);
 addCarPart('Cabin', new pc.Vec3(1.5, 0.65, 1.8), new pc.Vec3(0, 1.28, -0.25), glassMaterial);
 
-const keys = new Set<string>();
+const keyboardKeys = new Set<string>();
+const touchKeys = new Set<string>();
+
+const controlKeyMap: Record<string, readonly string[]> = {
+    left: ['a', 'arrowleft'],
+    right: ['d', 'arrowright'],
+    brake: ['s', 'arrowdown'],
+    throttle: ['w', 'arrowup']
+};
+
+const touchKeyMap: Record<string, string> = {
+    left: 'a',
+    right: 'd',
+    brake: 's',
+    throttle: 'w'
+};
+
+function getCombinedKeys(): Set<string> {
+    return new Set([...keyboardKeys, ...touchKeys]);
+}
+
+function updateControlButtons(): void {
+    for (const button of controlButtons) {
+        const control = button.dataset.control ?? '';
+        const aliases = controlKeyMap[control] ?? [];
+        const touchKey = touchKeyMap[control];
+        const active = aliases.some((key) =>
+            keyboardKeys.has(key) || (touchKey !== undefined && touchKeys.has(touchKey))
+        );
+
+        button.classList.toggle('is-active', active);
+        button.setAttribute('aria-pressed', String(active));
+    }
+}
+
+for (const button of controlButtons) {
+    const control = button.dataset.control ?? '';
+    const touchKey = touchKeyMap[control];
+    if (!touchKey) continue;
+
+    button.addEventListener('pointerdown', (event) => {
+        event.preventDefault();
+        touchKeys.add(touchKey);
+        button.setPointerCapture(event.pointerId);
+        updateControlButtons();
+    });
+
+    const releaseTouchInput = (event: PointerEvent): void => {
+        event.preventDefault();
+        touchKeys.delete(touchKey);
+        updateControlButtons();
+    };
+
+    button.addEventListener('pointerup', releaseTouchInput);
+    button.addEventListener('pointercancel', releaseTouchInput);
+    button.addEventListener('lostpointercapture', () => {
+        touchKeys.delete(touchKey);
+        updateControlButtons();
+    });
+}
+
+function syncTrackAndTerrain(): void {
+    const groundSample = track.sampleAt(car.distance);
+    track.update(
+        car.distance,
+        car.x,
+        car.z,
+        groundSample?.y ?? controller.height
+    );
+}
 
 function restart(): void {
     controller.restart(SEED, SPAWN_DISTANCE);
-    hud.textContent = '0 MPH · ' + track.getBiomeName(SPAWN_DISTANCE) + ' · W/A/S/D or arrows · R restart';
+    touchKeys.clear();
+    syncTrackAndTerrain();
+    vehicle.setPosition(car.x, controller.height, car.z);
+    vehicle.setEulerAngles(0, car.worldHeading * pc.math.RAD_TO_DEG, 0);
+    hud.textContent = '0 MPH · ' + track.getBiomeName(SPAWN_DISTANCE) +
+        ' · W/A/S/D or arrows · R restart';
+    updateControlButtons();
 }
+
+restartButton.addEventListener('click', restart);
 
 window.addEventListener('keydown', (event) => {
     const key = event.key.toLowerCase();
-    if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) event.preventDefault();
-    keys.add(key);
+    if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) {
+        event.preventDefault();
+    }
+    keyboardKeys.add(key);
     if (key === 'r' && controller.crashed) restart();
+    updateControlButtons();
 });
 
-window.addEventListener('keyup', (event) => keys.delete(event.key.toLowerCase()));
-window.addEventListener('blur', () => keys.clear());
+window.addEventListener('keyup', (event) => {
+    keyboardKeys.delete(event.key.toLowerCase());
+    updateControlButtons();
+});
+
+window.addEventListener('blur', () => {
+    keyboardKeys.clear();
+    touchKeys.clear();
+    updateControlButtons();
+});
+
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+        keyboardKeys.clear();
+        touchKeys.clear();
+        updateControlButtons();
+    }
+});
 
 function update(deltaTime: number): void {
     if (controller.crashed) return;
 
     const dt = Math.min(deltaTime, 0.05);
-    track.update(car.distance);
-    const result = controller.update(readKeyboardInput(keys), dt);
+    syncTrackAndTerrain();
+    const result = controller.update(readKeyboardInput(getCombinedKeys()), dt);
 
     if (result.crashed) {
-        hud.textContent = 'OFF ROAD — press R to restart';
+        hud.textContent = 'OFF ROAD — press R or Restart';
         return;
     }
 
-    track.update(car.distance);
+    syncTrackAndTerrain();
     vehicle.setPosition(car.x, controller.height, car.z);
     vehicle.setEulerAngles(
         -controller.pitch * pc.math.RAD_TO_DEG,
@@ -100,18 +206,28 @@ function update(deltaTime: number): void {
 
     const forwardX = Math.sin(car.worldHeading);
     const forwardZ = Math.cos(car.worldHeading);
-    camera.setPosition(car.x - forwardX * 12, controller.height + 6, car.z - forwardZ * 12);
-    camera.lookAt(car.x + forwardX * 7, controller.height + 1, car.z + forwardZ * 7);
+    camera.setPosition(
+        car.x - forwardX * 12,
+        controller.height + 6,
+        car.z - forwardZ * 12
+    );
+    camera.lookAt(
+        car.x + forwardX * 7,
+        controller.height + 1,
+        car.z + forwardZ * 7
+    );
 
     hud.textContent = Math.round(car.speedMph) + ' MPH · ' +
         track.getBiomeName(car.distance) + ' · W/A/S/D or arrows · R restart';
 }
 
-track.update(SPAWN_DISTANCE);
+syncTrackAndTerrain();
 vehicle.setPosition(car.x, controller.height, car.z);
 camera.setPosition(car.x, controller.height + 6, car.z - 12);
 camera.lookAt(car.x, controller.height + 1, car.z + 7);
-hud.textContent = '0 MPH · ' + track.getBiomeName(SPAWN_DISTANCE) + ' · W/A/S/D or arrows · R restart';
+hud.textContent = '0 MPH · ' + track.getBiomeName(SPAWN_DISTANCE) +
+    ' · W/A/S/D or arrows · R restart';
+updateControlButtons();
 
 app.on('update', update);
 app.start();
