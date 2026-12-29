@@ -170,7 +170,7 @@ window.addEventListener('keydown', (event) => {
         event.preventDefault();
     }
     keyboardKeys.add(key);
-    if (key === 'r' && controller.crashed) restart();
+    if (key === 'r' && !event.repeat) restart();
     updateControlButtons();
 });
 
