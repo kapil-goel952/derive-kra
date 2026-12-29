@@ -431,7 +431,7 @@ export class LitSpriteRenderer {
     }
 
     private configureQuad(): void {
-        const halfHeight = 0.72;
+        const halfHeight = 0.7;
         const halfWidth = halfHeight * this.canvas.height / this.canvas.width;
         const vertices = new Float32Array([
             -halfWidth, halfHeight, 0, 0,
