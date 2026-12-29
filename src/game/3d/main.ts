@@ -96,7 +96,7 @@ function createRoadMesh(points: readonly PathSample[], halfWidth: number): pc.Me
     return mesh;
 }
 
-const roadEntities = new Map<number, pc.Entity>();
+const roadEntities = new Map<number, { entity: pc.Entity; mesh: pc.Mesh }>();
 
 function syncRoad(): void {
     world.update(car.distance);
@@ -111,13 +111,14 @@ function syncRoad(): void {
         instance.receiveShadow = false;
         road.addComponent('render', { meshInstances: [instance] });
         root.addChild(road);
-        roadEntities.set(chunk.index, road);
+        roadEntities.set(chunk.index, { entity: road, mesh });
     }
 
     const activeChunks = new Set(world.chunks.map((chunk: TrackChunk) => chunk.index));
     for (const [index, road] of roadEntities) {
         if (activeChunks.has(index)) continue;
-        road.destroy();
+        road.entity.destroy();
+        road.mesh.destroy();
         roadEntities.delete(index);
     }
 }
@@ -135,7 +136,10 @@ function restart(): void {
     car.offRoadTime = 0;
     world.reset(0x51f15e);
 
-    for (const road of roadEntities.values()) road.destroy();
+    for (const road of roadEntities.values()) {
+        road.entity.destroy();
+        road.mesh.destroy();
+    }
     roadEntities.clear();
     crashed = false;
     syncRoad();
