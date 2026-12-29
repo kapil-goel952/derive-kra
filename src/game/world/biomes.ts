@@ -5,7 +5,9 @@ const DESERT: readonly TrackPieceDefinition[] = [
     { id: 'desert-dune-sweeper-left', biomeId: 'desert', length: 190, difficulty: 2, weight: 3, curve: -0.28, exitAngle: -0.13, sway: 0.4, roadHalfWidth: 7.6, surface: 'asphalt', scenery: 'dunes' },
     { id: 'desert-sandstone-s-bend', biomeId: 'desert', length: 230, difficulty: 2, weight: 2.5, curve: 0.04, exitAngle: 0.02, sway: -4.2, roadHalfWidth: 7.6, surface: 'asphalt', scenery: 'canyon' },
     { id: 'desert-dry-wash-right', biomeId: 'desert', length: 185, difficulty: 3, weight: 2, curve: 0.42, exitAngle: 0.18, sway: 0, roadHalfWidth: 7.3, surface: 'gravel', scenery: 'dunes' },
-    { id: 'desert-rock-arch-bend', biomeId: 'desert', length: 170, difficulty: 4, weight: 1.2, curve: -0.48, exitAngle: -0.25, sway: 0, roadHalfWidth: 7.2, surface: 'asphalt', scenery: 'rock-arch' }
+    { id: 'desert-rock-arch-bend', biomeId: 'desert', length: 170, difficulty: 4, weight: 1.2, curve: -0.48, exitAngle: -0.25, sway: 0, roadHalfWidth: 7.2, surface: 'asphalt', scenery: 'rock-arch' },
+    { id: 'desert-hairpin-left', biomeId: 'desert', length: 205, difficulty: 4, weight: 1.1, curve: -0.68, exitAngle: -0.43, sway: 0, roadHalfWidth: 7.1, surface: 'asphalt', scenery: 'canyon' },
+    { id: 'desert-hairpin-right', biomeId: 'desert', length: 205, difficulty: 4, weight: 1.1, curve: 0.68, exitAngle: 0.43, sway: 0, roadHalfWidth: 7.1, surface: 'asphalt', scenery: 'canyon' }
 ];
 
 const SNOW: readonly TrackPieceDefinition[] = [
@@ -21,7 +23,9 @@ const JUNGLE: readonly TrackPieceDefinition[] = [
     { id: 'jungle-river-bridge', biomeId: 'jungle', length: 190, difficulty: 2, weight: 2.5, curve: 0.12, exitAngle: 0.05, sway: 0, roadHalfWidth: 7.5, surface: 'asphalt', scenery: 'river' },
     { id: 'jungle-vine-sweeper-right', biomeId: 'jungle', length: 185, difficulty: 3, weight: 2.5, curve: 0.38, exitAngle: 0.17, sway: 0, roadHalfWidth: 7.3, surface: 'mud', scenery: 'jungle-canopy' },
     { id: 'jungle-s-bend', biomeId: 'jungle', length: 230, difficulty: 2, weight: 3, curve: -0.02, exitAngle: 0, sway: -4.8, roadHalfWidth: 7.6, surface: 'asphalt', scenery: 'waterfall' },
-    { id: 'jungle-waterfall-left', biomeId: 'jungle', length: 175, difficulty: 4, weight: 1.4, curve: -0.45, exitAngle: -0.22, sway: 0, roadHalfWidth: 7.2, surface: 'asphalt', scenery: 'waterfall' }
+    { id: 'jungle-waterfall-left', biomeId: 'jungle', length: 175, difficulty: 4, weight: 1.4, curve: -0.45, exitAngle: -0.22, sway: 0, roadHalfWidth: 7.2, surface: 'asphalt', scenery: 'waterfall' },
+    { id: 'forest-hairpin-left', biomeId: 'jungle', length: 205, difficulty: 4, weight: 1.2, curve: -0.62, exitAngle: -0.4, sway: 0, roadHalfWidth: 7.1, surface: 'asphalt', scenery: 'jungle-canopy' },
+    { id: 'forest-hairpin-right', biomeId: 'jungle', length: 205, difficulty: 4, weight: 1.2, curve: 0.62, exitAngle: 0.4, sway: 0, roadHalfWidth: 7.1, surface: 'asphalt', scenery: 'jungle-canopy' }
 ];
 
 const MOUNTAIN: readonly TrackPieceDefinition[] = [
@@ -29,7 +33,9 @@ const MOUNTAIN: readonly TrackPieceDefinition[] = [
     { id: 'mountain-cliff-edge-left', biomeId: 'mountain', length: 190, difficulty: 3, weight: 2.5, curve: -0.36, exitAngle: -0.18, sway: 0, roadHalfWidth: 7.2, surface: 'gravel', scenery: 'cliff' },
     { id: 'mountain-switchback-right', biomeId: 'mountain', length: 165, difficulty: 5, weight: 1, curve: 0.58, exitAngle: 0.32, sway: 0, roadHalfWidth: 7, surface: 'gravel', scenery: 'cliff' },
     { id: 'mountain-tunnel-curve', biomeId: 'mountain', length: 205, difficulty: 2, weight: 2.8, curve: 0.18, exitAngle: 0.08, sway: 0, roadHalfWidth: 7.5, surface: 'asphalt', scenery: 'tunnel' },
-    { id: 'mountain-viaduct-sweeper', biomeId: 'mountain', length: 225, difficulty: 3, weight: 2.2, curve: -0.32, exitAngle: -0.15, sway: 0, roadHalfWidth: 7.5, surface: 'asphalt', scenery: 'viaduct' }
+    { id: 'mountain-viaduct-sweeper', biomeId: 'mountain', length: 225, difficulty: 3, weight: 2.2, curve: -0.32, exitAngle: -0.15, sway: 0, roadHalfWidth: 7.5, surface: 'asphalt', scenery: 'viaduct' },
+    { id: 'alpine-hairpin-left', biomeId: 'mountain', length: 195, difficulty: 4, weight: 1.1, curve: -0.65, exitAngle: -0.42, sway: 0, roadHalfWidth: 7.1, surface: 'gravel', scenery: 'cliff' },
+    { id: 'alpine-hairpin-right', biomeId: 'mountain', length: 195, difficulty: 4, weight: 1.1, curve: 0.65, exitAngle: 0.42, sway: 0, roadHalfWidth: 7.1, surface: 'gravel', scenery: 'cliff' }
 ];
 
 export const BIOMES: Readonly<Record<BiomeId, BiomeDefinition>> = {
@@ -73,7 +79,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDefinition>> = {
     },
     jungle: {
         id: 'jungle',
-        name: 'Jungle',
+        name: 'Forest & Grassland',
         weather: 'mist',
         regionMinPieces: 8,
         regionMaxPieces: 12,
