@@ -2,8 +2,8 @@ import * as pc from 'playcanvas';
 
 import type { PathSample, TrackChunk } from '../world/types';
 
-import type { TileMaterials } from './biome-manager';
 import { terrainHeightAt } from './terrain-height';
+import type { TileMaterials } from './biome-manager';
 
 type PropKind =
     | 'pine'
@@ -203,10 +203,15 @@ export class TilePool {
                 const blend = Math.max(0, Math.min(1, (Math.abs(offset) - halfWidth - 3) / 18));
                 const worldX = point.x + rightX * offset;
                 const worldZ = point.z + rightZ * offset;
-                const terrainHeight = terrainHeightAt(worldX, worldZ, terrainAmplitude) * blend;
+                const bankBlend = Math.max(
+                    0,
+                    Math.min(1, (halfWidth + 18 - Math.abs(offset)) / 18)
+                );
+                const bankHeight = Math.sin(localBank) * offset * bankBlend;
+                const rollingHeight = terrainHeightAt(worldX, worldZ, terrainAmplitude) * blend;
                 terrainPositions.push(
                     worldX,
-                    centerY + Math.sin(localBank) * offset - 0.15 + terrainHeight,
+                    centerY + bankHeight - 0.15 + rollingHeight,
                     worldZ
                 );
                 terrainNormals.push(0, 1, 0);
@@ -306,9 +311,14 @@ export class TilePool {
             const propZ = point.z + rightZ * lateralOffset;
             const terrainHeight = terrainHeightAt(propX, propZ, terrainAmplitude) * terrainBlend;
             entity.setLocalScale(scale, scale, scale);
+            const bankBlend = Math.max(
+                0,
+                Math.min(1, (chunk.roadHalfWidth + 18 - Math.abs(offset)) / 18)
+            );
             entity.setPosition(
                 propX,
-                height(point) + Math.sin(bank(point)) * lateralOffset - 0.15 + terrainHeight,
+                height(point) + Math.sin(bank(point)) * lateralOffset * bankBlend -
+                    0.15 + terrainHeight,
                 propZ
             );
             entity.setLocalEulerAngles(0, random() * 360, 0);
@@ -332,7 +342,8 @@ export class TilePool {
                 entity.setLocalScale(1.15, 1.15, 1.15);
                 entity.setPosition(
                     point.x + rightX * lateralOffset,
-                    height(point) + Math.sin(bank(point)) * lateralOffset - 0.15,
+                    height(point) + Math.sin(bank(point)) * lateralOffset *
+                        Math.max(0, Math.min(1, (chunk.roadHalfWidth + 18 - offset) / 18)) - 0.15,
                     point.z + rightZ * lateralOffset
                 );
                 entity.setEulerAngles(0, point.heading * pc.math.RAD_TO_DEG, 0);
@@ -342,10 +353,6 @@ export class TilePool {
         }
     }
 
-    private getPropKind(entity: pc.Entity, fallback: readonly PropKind[]): PropKind {
-        const kind = (entity as pc.Entity & { __propKind?: PropKind }).__propKind;
-        return kind ?? fallback[0];
-    }
 
     private acquireProp(kind: PropKind): pc.Entity {
         const pool = this.freeProps.get(kind);
