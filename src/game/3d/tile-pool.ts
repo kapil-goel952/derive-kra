@@ -1,5 +1,7 @@
 import * as pc from 'playcanvas';
-import type { TrackChunk, PathSample } from '../world/types';
+
+import type { PathSample, TrackChunk } from '../world/types';
+
 import type { TileMaterials } from './biome-manager';
 
 type PropKind = 'pine' | 'deciduous' | 'boulder' | 'cactus' | 'mesa' | 'snow-pine' | 'snow-rock';
@@ -10,7 +12,7 @@ export interface TrackTile {
     readonly terrainMesh: pc.Mesh;
     readonly railMesh: pc.Mesh;
     readonly materials: TileMaterials;
-    readonly props: Array<{ entity: pc.Entity; kind: PropKind }>;
+    readonly props: { entity: pc.Entity; kind: PropKind }[];
     chunkIndex: number;
 }
 
