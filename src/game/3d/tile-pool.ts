@@ -19,7 +19,6 @@ type PropKind =
 export interface TrackTile {
     readonly root: pc.Entity;
     readonly roadMesh: pc.Mesh;
-    readonly terrainMesh: pc.Mesh;
     readonly railMesh: pc.Mesh;
     readonly materials: TileMaterials;
     readonly props: { entity: pc.Entity; kind: PropKind }[];
@@ -28,8 +27,7 @@ export interface TrackTile {
 
 const MAX_TILES = 18;
 const MAX_PROPS_PER_TILE = 12;
-const TERRAIN_HALF_WIDTH = 150;
-const TERRAIN_SEGMENTS = 18;
+const TERRAIN_HALF_WIDTH = 240;
 
 function createMaterial(diffuse: pc.Color): pc.StandardMaterial {
     const material = new pc.StandardMaterial();
@@ -112,10 +110,8 @@ export class TilePool {
     }
 
     updatePalette(tile: TrackTile, palette: { ground: pc.Color; road: pc.Color; rail: pc.Color }): void {
-        tile.materials.ground.diffuse.copy(palette.ground);
         tile.materials.road.diffuse.copy(palette.road);
         tile.materials.rail.diffuse.copy(palette.rail);
-        tile.materials.ground.update();
         tile.materials.road.update();
         tile.materials.rail.update();
     }
@@ -123,19 +119,11 @@ export class TilePool {
     private createTile(): TrackTile {
         const root = new pc.Entity('PooledTrackTile');
         const materials: TileMaterials = {
-            ground: createMaterial(new pc.Color(0.25, 0.34, 0.22)),
             road: createMaterial(new pc.Color(0.16, 0.17, 0.19)),
             rail: createMaterial(new pc.Color(0.7, 0.7, 0.7))
         };
         const roadMesh = createMesh(this.app.graphicsDevice);
-        const terrainMesh = createMesh(this.app.graphicsDevice);
         const railMesh = createMesh(this.app.graphicsDevice);
-
-        const terrain = new pc.Entity('BiomeTerrain');
-        terrain.addComponent('render', {
-            meshInstances: [new pc.MeshInstance(terrainMesh, materials.ground)]
-        });
-        root.addChild(terrain);
 
         const road = new pc.Entity('RoadSurface');
         road.addComponent('render', {
@@ -155,7 +143,6 @@ export class TilePool {
         return {
             root,
             roadMesh,
-            terrainMesh,
             railMesh,
             materials,
             props: [],
@@ -167,12 +154,9 @@ export class TilePool {
         const points = chunk.points;
         const roadPositions: number[] = [];
         const roadNormals: number[] = [];
-        const terrainPositions: number[] = [];
-        const terrainNormals: number[] = [];
         const railPositions: number[] = [];
         const railNormals: number[] = [];
         const roadIndices: number[] = [];
-        const terrainIndices: number[] = [];
         const railIndices: number[] = [];
         const halfWidth = chunk.roadHalfWidth;
 
@@ -196,27 +180,6 @@ export class TilePool {
 
             }
 
-            const terrainAmplitude = chunk.biomeId === 'desert' ? 9
-                : chunk.biomeId === 'jungle' ? 6 : chunk.biomeId === 'mountain' ? 8 : 7;
-            for (let section = 0; section <= TERRAIN_SEGMENTS; section += 1) {
-                const offset = ((section / TERRAIN_SEGMENTS) * 2 - 1) * TERRAIN_HALF_WIDTH;
-                const blend = Math.max(0, Math.min(1, (Math.abs(offset) - halfWidth - 3) / 18));
-                const worldX = point.x + rightX * offset;
-                const worldZ = point.z + rightZ * offset;
-                const bankBlend = Math.max(
-                    0,
-                    Math.min(1, (halfWidth + 18 - Math.abs(offset)) / 18)
-                );
-                const bankHeight = Math.sin(localBank) * offset * bankBlend;
-                const rollingHeight = terrainHeightAt(worldX, worldZ, terrainAmplitude) * blend;
-                terrainPositions.push(
-                    worldX,
-                    centerY + bankHeight - 0.15 + rollingHeight,
-                    worldZ
-                );
-                terrainNormals.push(0, 1, 0);
-            }
-
             const railOffset = halfWidth + 0.35;
             for (const side of [-1, 1] as const) {
                 const x = point.x + rightX * railOffset * side;
@@ -236,17 +199,6 @@ export class TilePool {
                 (previous * 2), roadBase, (previous * 2) + 1,
                 (previous * 2) + 1, roadBase, roadBase + 1
             );
-            const previousTerrainBase = previous * (TERRAIN_SEGMENTS + 1);
-            const terrainBase = index * (TERRAIN_SEGMENTS + 1);
-            for (let section = 0; section < TERRAIN_SEGMENTS; section += 1) {
-                const before = previousTerrainBase + section;
-                const current = terrainBase + section;
-                terrainIndices.push(
-                    before, current, before + 1,
-                    before + 1, current, current + 1
-                );
-            }
-
             const railBase = index * 4;
             const previousRail = previous * 4;
             railIndices.push(
@@ -258,7 +210,6 @@ export class TilePool {
         }
 
         writeMesh(tile.roadMesh, roadPositions, roadNormals, roadIndices);
-        writeMesh(tile.terrainMesh, terrainPositions, terrainNormals, terrainIndices);
         writeMesh(tile.railMesh, railPositions, railNormals, railIndices);
     }
 
