@@ -139,53 +139,107 @@ function sampleAtChunk(chunk: TrackChunk, progress: number): PathSample | null {
     return world.sampleAt(distance);
 }
 
-function addRoadChunk(chunk: TrackChunk): void {
-    if (builtChunkIds.has(chunk.index)) return;
-    const entities: pc.Entity[] = [];
-    const points = chunk.points;
+function createRibbonMesh(points: readonly PathSample[], halfWidth: number): pc.Mesh {
+    const mesh = new pc.Mesh(app.graphicsDevice);
+    const positions: number[] = [];
+    const normals: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+
+    for (let i = 0; i < points.length; i += 1) {
+        const point = points[i];
+        if (!point) continue;
+        const rightX = Math.cos(point.heading);
+        const rightZ = -Math.sin(point.heading);
+        positions.push(
+            point.x - rightX * halfWidth, 0, point.z - rightZ * halfWidth,
+            point.x + rightX * halfWidth, 0, point.z + rightZ * halfWidth
+        );
+        normals.push(0, 1, 0, 0, 1, 0);
+        const v = point.distance * 0.08;
+        uvs.push(0, v, 1, v);
+
+        if (i < points.length - 1) {
+            const vertex = i * 2;
+            indices.push(vertex, vertex + 1, vertex + 2, vertex + 1, vertex + 3, vertex + 2);
+        }
+    }
+
+    mesh.setPositions(positions);
+    mesh.setNormals(normals);
+    mesh.setUvs(0, uvs);
+    mesh.setIndices(indices);
+    mesh.update(pc.PRIMITIVE_TRIANGLES);
+    return mesh;
+}
+
+function createMarkingsMesh(points: readonly PathSample[], roadHalfWidth: number): pc.Mesh {
+    const mesh = new pc.Mesh(app.graphicsDevice);
+    const positions: number[] = [];
+    const normals: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+    let vertex = 0;
+
+    const addStrip = (a: PathSample, b: PathSample, offset: number, width: number): void => {
+        const rightAX = Math.cos(a.heading);
+        const rightAZ = -Math.sin(a.heading);
+        const rightBX = Math.cos(b.heading);
+        const rightBZ = -Math.sin(b.heading);
+        const half = width * 0.5;
+        const centerAX = a.x + rightAX * offset;
+        const centerAZ = a.z + rightAZ * offset;
+        const centerBX = b.x + rightBX * offset;
+        const centerBZ = b.z + rightBZ * offset;
+        positions.push(
+            centerAX - rightAX * half, 0.045, centerAZ - rightAZ * half,
+            centerAX + rightAX * half, 0.045, centerAZ + rightAZ * half,
+            centerBX - rightBX * half, 0.045, centerBZ - rightBZ * half,
+            centerBX + rightBX * half, 0.045, centerBZ + rightBZ * half
+        );
+        for (let n = 0; n < 4; n += 1) normals.push(0, 1, 0);
+        uvs.push(0, 0, 1, 0, 0, 1, 1, 1);
+        indices.push(vertex, vertex + 1, vertex + 2, vertex + 1, vertex + 3, vertex + 2);
+        vertex += 4;
+    };
+
     for (let i = 0; i < points.length - 1; i += 1) {
         const a = points[i];
         const b = points[i + 1];
         if (!a || !b) continue;
-        const dx = b.x - a.x;
-        const dz = b.z - a.z;
-        const length = Math.hypot(dx, dz);
-        if (length < 0.1) continue;
-        const heading = Math.atan2(dx, dz);
-        const midpointX = (a.x + b.x) * 0.5;
-        const midpointZ = (a.z + b.z) * 0.5;
-        const segment = new pc.Entity('Road ribbon segment');
-        segment.addComponent('model', { type: 'box' });
-        segment.model!.material = asphalt;
-        segment.model!.castShadows = false;
-        segment.model!.receiveShadows = true;
-        segment.setLocalScale(chunk.roadHalfWidth * 2, 0.22, length + 0.18);
-        segment.setLocalPosition(midpointX, -0.08, midpointZ);
-        segment.setLocalEulerAngles(0, heading * pc.math.RAD_TO_DEG, 0);
-        root.addChild(segment);
-        entities.push(segment);
-
-        for (const side of [-1, 1]) {
-            const edge = new pc.Entity('Road edge stripe');
-            edge.addComponent('model', { type: 'box' });
-            edge.model!.material = roadEdge;
-            edge.setLocalScale(0.16, 0.025, length + 0.12);
-            edge.setLocalPosition(midpointX + Math.cos(heading) * chunk.roadHalfWidth * side * 0.94, 0.045, midpointZ - Math.sin(heading) * chunk.roadHalfWidth * side * 0.94);
-            edge.setLocalEulerAngles(0, heading * pc.math.RAD_TO_DEG, 0);
-            root.addChild(edge);
-            entities.push(edge);
-        }
-        if (i % 3 === 0) {
-            const stripe = new pc.Entity('Centre lane dash');
-            stripe.addComponent('model', { type: 'box' });
-            stripe.model!.material = lanePaint;
-            stripe.setLocalScale(0.13, 0.025, Math.min(2.8, length * 0.42));
-            stripe.setLocalPosition(midpointX, 0.055, midpointZ);
-            stripe.setLocalEulerAngles(0, heading * pc.math.RAD_TO_DEG, 0);
-            root.addChild(stripe);
-            entities.push(stripe);
-        }
+        addStrip(a, b, -roadHalfWidth * 0.94, 0.16);
+        addStrip(a, b, roadHalfWidth * 0.94, 0.16);
+        if (i % 3 === 0) addStrip(a, b, 0, 0.13);
     }
+
+    mesh.setPositions(positions);
+    mesh.setNormals(normals);
+    mesh.setUvs(0, uvs);
+    mesh.setIndices(indices);
+    mesh.update(pc.PRIMITIVE_TRIANGLES);
+    return mesh;
+}
+
+function addRoadChunk(chunk: TrackChunk): void {
+    if (builtChunkIds.has(chunk.index)) return;
+    const entities: pc.Entity[] = [];
+
+    const roadEntity = new pc.Entity('Batched low-poly road ribbon');
+    const roadInstance = new pc.MeshInstance(createRibbonMesh(chunk.points, chunk.roadHalfWidth), asphalt);
+    roadInstance.castShadow = false;
+    roadInstance.receiveShadow = true;
+    roadEntity.addComponent('render', { meshInstances: [roadInstance] });
+    root.addChild(roadEntity);
+    entities.push(roadEntity);
+
+    const markingsEntity = new pc.Entity('Batched road markings');
+    const markingsInstance = new pc.MeshInstance(createMarkingsMesh(chunk.points, chunk.roadHalfWidth), roadEdge);
+    markingsInstance.castShadow = false;
+    markingsInstance.receiveShadow = false;
+    markingsEntity.addComponent('render', { meshInstances: [markingsInstance] });
+    root.addChild(markingsEntity);
+    entities.push(markingsEntity);
+
     roadEntities.set(chunk.index, entities);
     builtChunkIds.add(chunk.index);
 }
