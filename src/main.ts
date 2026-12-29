@@ -3,11 +3,15 @@ import type { CameraMode } from './game/camera';
 import { CameraRig } from './game/camera-rig';
 import { drawCockpit, drawPlayerCar } from './game/car';
 import { GameState } from './game/core/game-state';
+import { getChaseCarScreenY } from './game/rendering/car-screen-layout';
 import { interpolateWorldVehicleState } from './game/rendering/interpolation';
 import type { WorldVehicleRenderState } from './game/rendering/interpolation';
+import { nextRenderScale } from './game/rendering/render-quality';
 import { clipPolygonToDepthRange } from './game/rendering/road-projection';
 import type { CameraSpacePoint } from './game/rendering/road-projection';
+import { getSceneryLateralOffset, getSceneryPropSize } from './game/rendering/scenery-layout';
 import { createTerrainNoisePattern } from './game/rendering/terrain-noise';
+import { getTerrainPatternTransform } from './game/rendering/terrain-scroll';
 import {
     createCarState,
     evaluateRoadBoundary,
@@ -21,6 +25,7 @@ import type {
     BiomeId,
     BiomePalette,
     PathSample,
+    SurfaceType,
     TrackChunk
 } from './game/world/types';
 
@@ -81,8 +86,9 @@ const restartControl = restartButton;
 const FIXED_STEP = 1 / 60;
 const MAX_FRAME_DELTA = 0.1;
 const MAX_STEPS_PER_FRAME = 6;
-const MAX_PIXEL_RATIO = 1.5;
-const MAX_RENDER_DEPTH = 1000;
+const MAX_PIXEL_RATIO = 1;
+const MIN_PIXEL_RATIO = 0.65;
+const MAX_RENDER_DEPTH = 720;
 const MIN_RENDER_DEPTH = 2.2;
 
 interface ScreenPoint {
@@ -159,6 +165,11 @@ let cameraMode: CameraMode = 'chase';
 let width = 0;
 let height = 0;
 let pixelRatio = 1;
+let renderScale = 1;
+let qualityWindowStart = 0;
+let qualityFrameTimeTotal = 0;
+let qualityFrameCount = 0;
+let qualityWindowStarted = false;
 let lastFrameTime = 0;
 let accumulator = 0;
 let animationFrame = 0;
@@ -194,7 +205,11 @@ function updateVehicleRenderPose(alpha: number): void {
 
 
 function resizeCanvas(): void {
-    pixelRatio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
+    pixelRatio = clamp(
+        Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO) * renderScale,
+        MIN_PIXEL_RATIO,
+        MAX_PIXEL_RATIO
+    );
     width = window.innerWidth;
     height = window.innerHeight;
 
@@ -234,13 +249,25 @@ function updateCamera(deltaTime: number): void {
     );
 }
 
-function currentPalette(): { palette: BiomePalette; biomeId: BiomeId; label: string } {
+interface PaletteState {
+    palette: BiomePalette;
+    biomeId: BiomeId;
+    previousBiomeId: BiomeId | null;
+    targetBiomeId: BiomeId;
+    blendProgress: number;
+    label: string;
+}
+
+function currentPalette(): PaletteState {
     const blend = world.biomeAt(renderDistance);
 
     if (!blend.previous || blend.progress >= 1) {
         return {
             palette: blend.current.palette,
             biomeId: blend.current.id,
+            previousBiomeId: null,
+            targetBiomeId: blend.current.id,
+            blendProgress: 1,
             label: blend.current.name
         };
     }
@@ -248,6 +275,9 @@ function currentPalette(): { palette: BiomePalette; biomeId: BiomeId; label: str
     return {
         palette: blendPalette(blend.previous.palette, blend.current.palette, blend.progress),
         biomeId: blend.progress < 0.5 ? blend.previous.id : blend.current.id,
+        previousBiomeId: blend.previous.id,
+        targetBiomeId: blend.current.id,
+        blendProgress: blend.progress,
         label: `${blend.previous.name} → ${blend.current.name}`
     };
 }
@@ -301,7 +331,24 @@ function projectPathOffset(
     return projectWorldPoint(worldX, worldZ, result);
 }
 
-function drawSkyAndTerrain(palette: BiomePalette, biomeId: BiomeId): void {
+function drawTerrainPattern(biomeId: BiomeId, alpha: number): void {
+    const pattern = terrainNoisePatterns.get(biomeId);
+    if (!pattern || alpha <= 0.001) return;
+
+    // CanvasPattern has its own transform. Updating it directly makes the
+    // texture scroll in screen space with travelled distance rather than
+    // accidentally cancelling the canvas translation used to fill the ground.
+    pattern.setTransform(getTerrainPatternTransform(renderDistance, cameraRig.pose.x));
+
+    context.save();
+    context.globalAlpha = alpha;
+    context.fillStyle = pattern;
+    context.fillRect(0, horizonY(), width, height - horizonY());
+    context.restore();
+}
+
+function drawSkyAndTerrain(environment: PaletteState): void {
+    const { palette, biomeId, previousBiomeId, targetBiomeId, blendProgress } = environment;
     const horizon = horizonY();
     const sky = context.createLinearGradient(0, 0, 0, horizon + 50);
     sky.addColorStop(0, palette.skyTop);
@@ -381,42 +428,14 @@ function drawSkyAndTerrain(palette: BiomePalette, biomeId: BiomeId): void {
     context.fillStyle = ground;
     context.fillRect(0, horizon, width, height - horizon);
 
-    // The cached material tile is drawn in perspective bands: detail is
-    // tighter near the horizon and grows toward the player. Noise is generated
-    // once at startup; this loop only draws the cached pattern.
-    const terrainPattern = terrainNoisePatterns.get(biomeId);
-    if (terrainPattern) {
-        const textureOffsetX = -(((cameraRig.pose.x * 0.18) % 256 + 256) % 256);
-        const textureOffsetY = (((cameraRig.pose.z * 0.18) % 256) + 256) % 256;
-        const groundHeight = height - horizon;
-        const bandCount = 7;
-
-        for (let band = 0; band < bandCount; band += 1) {
-            const progress = (band + 0.5) / bandCount;
-            const bandTop = horizon + groundHeight * band / bandCount;
-            const bandBottom = horizon + groundHeight * (band + 1) / bandCount;
-            const bandHeight = bandBottom - bandTop;
-            const textureScale = 0.48 + progress * 1.18;
-            const textureAlpha = (biomeId === 'snow' ? 0.38 : 0.48) + progress * 0.36;
-
-            context.save();
-            context.beginPath();
-            context.rect(0, bandTop, width, bandHeight + 1);
-            context.clip();
-
-            context.translate(0, bandTop);
-            context.scale(textureScale, textureScale);
-            context.translate(textureOffsetX, textureOffsetY);
-            context.globalAlpha = textureAlpha;
-            context.fillStyle = terrainPattern;
-            context.fillRect(
-                -textureOffsetX,
-                -textureOffsetY,
-                width / textureScale,
-                bandHeight / textureScale + 1
-            );
-            context.restore();
-        }
+    // Blend both biome textures during a region hand-off so the ground
+    // material changes gradually instead of switching at a single threshold.
+    const textureAlpha = targetBiomeId === 'snow' ? 0.12 : 0.15;
+    if (previousBiomeId) {
+        drawTerrainPattern(previousBiomeId, textureAlpha * (1 - blendProgress));
+        drawTerrainPattern(targetBiomeId, textureAlpha * blendProgress);
+    } else {
+        drawTerrainPattern(targetBiomeId, textureAlpha);
     }
 
     context.fillStyle = 'rgba(255, 255, 255, 0.07)';
@@ -519,19 +538,23 @@ function drawSceneryProp(
     perspective: number,
     seed: number
 ): void {
-    const size = Math.max(3, (5 + perspective * 17) * (0.84 + (seed % 5) * 0.07));
-
     if (style === 'pine-forest' || style === 'frozen-cliff' || style === 'alpine-pass') {
-        drawPine(x, y, size * 1.7, biomeId === 'snow');
+        const size = getSceneryPropSize(perspective, 'tree', seed);
+        drawPine(x, y, size * 1.5, biomeId === 'snow');
     } else if (style === 'jungle-canopy' || style === 'river' || style === 'waterfall') {
-        drawJungleTree(x, y, size * 1.7);
+        const size = getSceneryPropSize(perspective, 'tree', seed);
+        drawJungleTree(x, y, size * 1.55);
     } else if (style === 'tunnel' || style === 'rock-arch') {
-        drawTunnelArch(x, y, size * 1.8);
+        const size = getSceneryPropSize(perspective, 'arch', seed);
+        drawTunnelArch(x, y, size * 1.7);
     } else if (biomeId === 'desert') {
+        const size = getSceneryPropSize(perspective, 'rock', seed);
         drawDesertRock(x, y, size * 1.25, seed % 2 === 0 ? '#b85b32' : '#d98543');
     } else if (biomeId === 'mountain') {
+        const size = getSceneryPropSize(perspective, 'rock', seed);
         drawDesertRock(x, y, size * 1.4, '#717d7c');
     } else {
+        const size = getSceneryPropSize(perspective, 'tree', seed);
         drawPine(x, y, size * 1.3, false);
     }
 }
@@ -541,18 +564,17 @@ function drawSceneryChunk(chunk: TrackChunk): void {
 
     if (!sample) return;
 
-    const hasLeft = projectPathOffset(
-        sample,
-        -(chunk.roadHalfWidth + 5.5),
-        projectedSceneryLeft
-    );
-    const hasRight = projectPathOffset(
-        sample,
-        chunk.roadHalfWidth + 5.5,
-        projectedSceneryRight
-    );
+    const sceneryOffset = getSceneryLateralOffset(chunk.roadHalfWidth);
+    const hasLeft = projectPathOffset(sample, -sceneryOffset, projectedSceneryLeft);
+    const hasRight = projectPathOffset(sample, sceneryOffset, projectedSceneryRight);
 
-    if (hasLeft && projectedSceneryLeft.y > horizonY() - 30) {
+    if (
+        hasLeft &&
+        projectedSceneryLeft.y > horizonY() - 30 &&
+        projectedSceneryLeft.y < height + 160 &&
+        projectedSceneryLeft.x > -160 &&
+        projectedSceneryLeft.x < width + 160
+    ) {
         drawSceneryProp(
             chunk.scenery,
             chunk.biomeId,
@@ -563,7 +585,13 @@ function drawSceneryChunk(chunk: TrackChunk): void {
         );
     }
 
-    if (hasRight && projectedSceneryRight.y > horizonY() - 30) {
+    if (
+        hasRight &&
+        projectedSceneryRight.y > horizonY() - 30 &&
+        projectedSceneryRight.y < height + 160 &&
+        projectedSceneryRight.x > -160 &&
+        projectedSceneryRight.x < width + 160
+    ) {
         drawSceneryProp(
             chunk.scenery,
             chunk.biomeId,
@@ -579,7 +607,7 @@ function drawRoadRibbon(
     chunk: TrackChunk,
     leftOffset: number,
     rightOffset: number,
-    fillStyle: string
+    fillStyle: string | CanvasGradient
 ): void {
     const leftPoints: CameraSpacePoint[] = [];
     const rightPoints: CameraSpacePoint[] = [];
@@ -626,30 +654,85 @@ function drawRoadRibbon(
     context.fill();
 }
 
-function drawRoadChunk(chunk: TrackChunk): void {
-    const palette = BIOMES[chunk.biomeId].palette;
-    const halfWidth = chunk.roadHalfWidth;
+function projectRoadColorAnchor(sample: PathSample): ScreenPoint {
+    const point = worldToCameraPoint(sample.x, sample.z);
+    const depth = clamp(point.depth, MIN_RENDER_DEPTH, MAX_RENDER_DEPTH);
+    const focal = focalLength();
 
-    let roadColor = palette.road;
-    if (chunk.surface === 'ice') {
-        roadColor = blendHex(palette.road, '#9db9c5', 0.34);
-    } else if (chunk.surface === 'gravel') {
-        roadColor = blendHex(palette.road, '#877c6a', 0.22);
-    } else if (chunk.surface === 'mud') {
-        roadColor = blendHex(palette.road, '#66543d', 0.24);
+    return {
+        x: width * 0.5 + point.lateral * focal / depth,
+        y: horizonY() + cameraRig.pose.cameraHeight * focal / depth,
+        perspective: focal / depth
+    };
+}
+
+function createRoadColorGradient(
+    chunk: TrackChunk,
+    nearColor: string,
+    farColor: string
+): string | CanvasGradient {
+    if (nearColor === farColor) return farColor;
+
+    const nearSample = chunk.points[0];
+    const farSample = chunk.points[chunk.points.length - 1];
+    if (!nearSample || !farSample) return farColor;
+
+    const near = projectRoadColorAnchor(nearSample);
+    const far = projectRoadColorAnchor(farSample);
+    if (Math.hypot(far.x - near.x, far.y - near.y) < 1) {
+        return blendHex(nearColor, farColor, 0.5);
     }
 
-    // Build a continuous shoulder and road ribbon. Clipping the polygon against
-    // the camera near plane prevents sparse track samples from leaving a gap
-    // between the road's nearest projected point and the bottom of the screen.
-    drawRoadRibbon(chunk, -(halfWidth + 1.2), halfWidth + 1.2, palette.shoulder);
-    drawRoadRibbon(chunk, -halfWidth, halfWidth, roadColor);
+    const gradient = context.createLinearGradient(near.x, near.y, far.x, far.y);
+    gradient.addColorStop(0, nearColor);
+    gradient.addColorStop(1, farColor);
+    return gradient;
+}
 
-    // Clear edge bands and a readable centre guide give the road a stable shape
-    // without introducing expensive textures or per-frame geometry allocations.
-    drawRoadRibbon(chunk, -halfWidth + 0.06, -halfWidth + 0.18, palette.edge);
-    drawRoadRibbon(chunk, halfWidth - 0.18, halfWidth - 0.06, palette.edge);
-    drawRoadRibbon(chunk, -0.055, 0.055, palette.laneMarking);
+function getSurfaceRoadColor(palette: BiomePalette, surface: SurfaceType): string {
+    if (surface === 'ice') return blendHex(palette.road, '#9db9c5', 0.34);
+    if (surface === 'gravel') return blendHex(palette.road, '#877c6a', 0.22);
+    if (surface === 'mud') return blendHex(palette.road, '#66543d', 0.24);
+    return palette.road;
+}
+
+function drawRoadChunk(chunk: TrackChunk, previousChunk: TrackChunk | undefined): void {
+    const palette = BIOMES[chunk.biomeId].palette;
+    const previousPalette = BIOMES[
+        previousChunk?.biomeId ?? chunk.transitionFrom ?? chunk.biomeId
+    ].palette;
+    const previousSurface = previousChunk?.surface ?? chunk.surface;
+    const halfWidth = chunk.roadHalfWidth;
+
+    // Fade from the previous piece's material at the near seam to this piece's
+    // material at the far seam. Matching endpoints remove the hard color stripe
+    // when either the biome or road surface changes.
+    const shoulderPaint = createRoadColorGradient(
+        chunk,
+        previousPalette.shoulder,
+        palette.shoulder
+    );
+    const roadPaint = createRoadColorGradient(
+        chunk,
+        getSurfaceRoadColor(previousPalette, previousSurface),
+        getSurfaceRoadColor(palette, chunk.surface)
+    );
+    const edgePaint = createRoadColorGradient(chunk, previousPalette.edge, palette.edge);
+    const markingPaint = createRoadColorGradient(
+        chunk,
+        previousPalette.laneMarking,
+        palette.laneMarking
+    );
+
+    // Build a continuous shoulder and road ribbon. Clipping the polygon against
+    // the camera near plane prevents sparse track samples from leaving a gap.
+    drawRoadRibbon(chunk, -(halfWidth + 1.2), halfWidth + 1.2, shoulderPaint);
+    drawRoadRibbon(chunk, -halfWidth, halfWidth, roadPaint);
+
+    // The edge bands and centre guide use the same longitudinal blend.
+    drawRoadRibbon(chunk, -halfWidth + 0.06, -halfWidth + 0.18, edgePaint);
+    drawRoadRibbon(chunk, halfWidth - 0.18, halfWidth - 0.06, edgePaint);
+    drawRoadRibbon(chunk, -0.055, 0.055, markingPaint);
 }
 
 function drawRoadAndScenery(): void {
@@ -657,11 +740,19 @@ function drawRoadAndScenery(): void {
     // geometry is laid down first and nearby geometry correctly occludes it.
     // Within each chunk, paint the road before its roadside props: trees and
     // rocks then remain visible instead of being covered by their own road.
+    const nearestVisibleDistance = renderDistance - 36;
+    const farthestVisibleDistance = renderDistance + MAX_RENDER_DEPTH + 48;
+
     for (let index = world.chunks.length - 1; index >= 0; index -= 1) {
         const chunk = world.chunks[index];
         if (!chunk) continue;
 
-        drawRoadChunk(chunk);
+        // Active chunks include a safety buffer behind the player and a long
+        // look-ahead buffer. Skip geometry outside the camera's useful depth.
+        if (chunk.endDistance < nearestVisibleDistance) break;
+        if (chunk.startDistance > farthestVisibleDistance) continue;
+
+        drawRoadChunk(chunk, world.chunks[index - 1]);
         drawSceneryChunk(chunk);
     }
 }
@@ -676,6 +767,9 @@ function drawVehicle(): void {
         return;
     }
 
+    // Keep the chase car at a stable screen-space height. The road and world
+    // move beneath it; camera follow smoothing must not make the car bob.
+    projectedCar.y = getChaseCarScreenY(height);
     const carWidth = Math.min(width * 0.29, 188);
 
     drawPlayerCar(
@@ -714,7 +808,7 @@ function render(): void {
     const environment = currentPalette();
 
     context.clearRect(0, 0, width, height);
-    drawSkyAndTerrain(environment.palette, environment.biomeId);
+    drawSkyAndTerrain(environment);
     drawRoadAndScenery();
     drawVehicle();
     updateHud();
@@ -918,14 +1012,47 @@ function bindControls(): void {
     window.addEventListener('blur', resetInput);
 }
 
+
+function updateRenderQuality(timestamp: number, frameTimeMs: number): void {
+    qualityFrameTimeTotal += clamp(frameTimeMs, 0, 250);
+    qualityFrameCount += 1;
+
+    if (!qualityWindowStarted) {
+        qualityWindowStarted = true;
+        qualityWindowStart = timestamp;
+        return;
+    }
+
+    if (timestamp - qualityWindowStart < 1500) return;
+
+    const averageFrameTime = qualityFrameCount > 0
+        ? qualityFrameTimeTotal / qualityFrameCount
+        : 1000 / 60;
+    const nextScale = nextRenderScale(renderScale, averageFrameTime);
+
+    qualityWindowStart = timestamp;
+    qualityFrameTimeTotal = 0;
+    qualityFrameCount = 0;
+
+    if (nextScale === renderScale) return;
+
+    renderScale = nextScale;
+    resizeCanvas();
+    console.info(
+        `[render] Adaptive resolution: ${pixelRatio.toFixed(2)}x (average frame ${averageFrameTime.toFixed(1)} ms)`
+    );
+}
+
 function frame(timestamp: number): void {
+    const elapsedMs = lastFrameTime === 0 ? 1000 / 60 : timestamp - lastFrameTime;
     const frameDelta = lastFrameTime === 0
         ? 0
-        : Math.min((timestamp - lastFrameTime) / 1000, MAX_FRAME_DELTA);
+        : Math.min(elapsedMs / 1000, MAX_FRAME_DELTA);
 
     lastFrameTime = timestamp;
 
     if (!document.hidden && gameState.isRunning) {
+        updateRenderQuality(timestamp, elapsedMs);
         accumulator += frameDelta;
         let steps = 0;
 

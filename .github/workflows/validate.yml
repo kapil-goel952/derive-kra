@@ -41,6 +41,15 @@ jobs:
             - name: Test render interpolation
               run: npm run render:test
 
+            - name: Test car, biome and terrain render polish
+              run: npm run polish:test
+
+            - name: Test adaptive render quality
+              run: npm run quality:test
+
+            - name: Test roadside scenery layout
+              run: npm run scenery:test
+
             - name: Test road projection clipping
               run: npm run road:test
 

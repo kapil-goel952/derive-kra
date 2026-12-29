@@ -89,4 +89,22 @@ for (let frame = 0; frame < 75; frame += 1) {
 }
 assert.ok(Math.abs(normalizeAngle(camera.pose.heading + 0.3)) < 0.01, 'the chase camera should catch up smoothly');
 
-console.log('Driving tests passed: stationary start, explicit throttle, braking/coasting, controlled steering, off-road boundaries and chase-camera follow.');
+for (const speedMph of [0, 105]) {
+    const distanceCamera = new CameraRig();
+    distanceCamera.reset(0, 0, 0, 'chase');
+
+    for (let frame = 0; frame < 120; frame += 1) {
+        distanceCamera.update(0, 0, 0, speedMph, 'chase', 1 / 60);
+    }
+
+    const followDistance = Math.hypot(
+        distanceCamera.pose.x,
+        distanceCamera.pose.z
+    );
+    assert.ok(
+        Math.abs(followDistance - 18) < 0.02,
+        'the chase camera should retain the same follow distance at every speed'
+    );
+}
+
+console.log('Driving tests passed: stationary start, explicit throttle, braking/coasting, controlled steering, off-road boundaries and stable chase-camera follow.');
