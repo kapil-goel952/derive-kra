@@ -4,6 +4,7 @@ import { TrackWorld } from '../world/track-world';
 import type { PathSample, TrackProjection } from '../world/types';
 
 import { BiomeManager } from './biome-manager';
+import { TerrainBackdrop } from './terrain-backdrop';
 import { TilePool } from './tile-pool';
 import type { TrackTile } from './tile-pool';
 
@@ -11,16 +12,25 @@ export class TrackManager {
     private readonly world: TrackWorld;
     private readonly biomeManager = new BiomeManager();
     private readonly tilePool: TilePool;
+    private readonly terrainBackdrop: TerrainBackdrop;
     private readonly activeTiles = new Map<number, TrackTile>();
 
     constructor(app: pc.Application, parent: pc.Entity, seed: number) {
         this.world = new TrackWorld(seed);
         this.tilePool = new TilePool(app, parent);
-        this.update(0);
+        this.terrainBackdrop = new TerrainBackdrop(app, parent);
+        this.update(0, 0, 0, 0);
     }
 
-    update(playerDistance: number): void {
+    update(
+        playerDistance: number,
+        playerX = 0,
+        playerZ = 0,
+        groundY = 0
+    ): void {
         this.world.update(playerDistance);
+        const backdropPalette = this.biomeManager.getPaletteAt(this.world, playerDistance);
+        this.terrainBackdrop.update(playerX, playerZ, groundY, backdropPalette);
         const activeIndices = new Set<number>();
 
         for (const chunk of this.world.chunks) {
@@ -57,6 +67,6 @@ export class TrackManager {
         this.world.reset(seed);
         for (const tile of this.activeTiles.values()) this.tilePool.release(tile);
         this.activeTiles.clear();
-        this.update(0);
+        this.update(0, 0, 0, 0);
     }
 }
