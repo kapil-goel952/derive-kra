@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-import { readKeyboardInput } from '../src/game/3d/car-controller.ts';
+import { CarController, readKeyboardInput } from '../src/game/3d/car-controller.ts';
 import { CameraRig } from '../src/game/camera-rig.ts';
 import {
     createCarState,
@@ -13,6 +13,25 @@ assert.equal(readKeyboardInput(new Set(['a'])).steer, -1, 'A should steer left i
 assert.equal(readKeyboardInput(new Set(['arrowleft'])).steer, -1, 'Left arrow should steer left');
 assert.equal(readKeyboardInput(new Set(['d'])).steer, 1, 'D should steer right');
 assert.equal(readKeyboardInput(new Set(['arrowright'])).steer, 1, 'Right arrow should steer right');
+
+const spawnSample = {
+    distance: 42,
+    x: 3,
+    z: 42,
+    heading: 0,
+    y: 0,
+    pitch: 0,
+    bank: 0
+};
+const spawnTrack = {
+    reset: () => {},
+    sampleAt: (distance) => ({ ...spawnSample, distance })
+};
+const spawnedController = new CarController(spawnTrack, spawnSample);
+assert.equal(spawnedController.state.distance, 42, 'the car should retain its forward spawn distance');
+spawnedController.restart(0x51f15e, 42);
+assert.equal(spawnedController.state.distance, 42, 'R restart should preserve the forward spawn distance');
+assert.equal(spawnedController.state.x, 3, 'R restart should return to the offset spawn position');
 
 const parkedCar = createCarState(0, 0, 0);
 assert.equal(parkedCar.speedMph, 0, 'a new run must start stationary');
