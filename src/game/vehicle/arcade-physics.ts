@@ -91,7 +91,7 @@ export function updateCarPhysics(
     const speedChange = input.brake ? -SERVICE_BRAKING * dt : input.throttle ? ENGINE_ACCELERATION * dt : -COAST_DECELERATION * dt;
     car.speedMph = Math.max(0, Math.min(MAX_SPEED_MPH, car.speedMph + speedChange));
 
-    const steeringTarget = input.steer * MAX_STEERING_ANGLE;
+    const steeringTarget = -input.steer * MAX_STEERING_ANGLE;
     const steeringResponse = input.steer === 0 ? STEERING_RETURN : STEERING_RESPONSE;
     const steeringBlend = 1 - Math.exp(-steeringResponse * dt);
     car.steeringAngle += (steeringTarget - car.steeringAngle) * steeringBlend;
@@ -100,7 +100,7 @@ export function updateCarPhysics(
     const steeringRatio = car.steeringAngle / MAX_STEERING_ANGLE;
     const targetYawRate = input.steer === 0
         ? -headingError * HEADING_RECOVERY_RATE * grip
-        : steeringRatio * MAX_YAW_RATE * speedFactor * grip;
+        : -steeringRatio * MAX_YAW_RATE * speedFactor * grip;
     const yawResponse = input.steer === 0 ? RELEASE_YAW_RESPONSE : YAW_RESPONSE;
     const yawBlend = 1 - Math.exp(-yawResponse * dt);
 
