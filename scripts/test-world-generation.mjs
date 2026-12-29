@@ -63,7 +63,11 @@ function generateSequence(seed, count) {
                 distance: point.distance,
                 x: point.x,
                 z: point.z,
-                heading: point.heading
+                heading: point.heading,
+                y: point.y,
+                pitch: point.pitch,
+                bank: point.bank,
+                launchRamp: point.launchRamp
             }))
         });
     }
@@ -89,7 +93,7 @@ for (const biomeId of BIOME_IDS) {
     assert.equal(
         trackPieces.filter((piece) => piece.biomeId === biomeId).length,
         biomeId === 'desert' || biomeId === 'jungle' || biomeId === 'mountain' ? 7 : 5,
-        `${biomeId} should contain five track patterns`
+        `${biomeId} should have the expected number of track patterns`
     );
 }
 
