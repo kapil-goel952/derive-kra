@@ -248,7 +248,6 @@ let keyboardLeft = false;
 let keyboardRight = false;
 let keyboardThrottle = false;
 let keyboardBrake = false;
-const heldPointers = new Map<number, string>();
 
 function input(): DrivingInput {
     const steer = keyboardLeft || steering === -1 ? -1 : keyboardRight || steering === 1 ? 1 : 0;
