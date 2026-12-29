@@ -115,6 +115,7 @@ export class TrackGenerator {
         chunk.trafficSockets = piece.trafficSockets ?? [];
         chunk.obstacleSockets = piece.obstacleSockets ?? [];
         chunk.roadHalfWidth = piece.roadHalfWidth;
+        chunk.turnAngle = piece.exitAngle;
         chunk.seed = deriveSeed(this.worldSeed, this.nextChunkIndex + 0x1f123bb5);
 
         this.lastPieceId = piece.id;
