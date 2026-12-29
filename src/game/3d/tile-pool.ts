@@ -2,8 +2,8 @@ import * as pc from 'playcanvas';
 
 import type { PathSample, TrackChunk } from '../world/types';
 
-import { terrainHeightAt } from './terrain-height';
 import type { TileMaterials } from './biome-manager';
+import { terrainHeightAt } from './terrain-height';
 
 type PropKind =
     | 'pine'
