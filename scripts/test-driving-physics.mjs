@@ -9,10 +9,10 @@ import {
     updateCarPhysics
 } from '../src/game/vehicle/arcade-physics.ts';
 
-assert.equal(readKeyboardInput(new Set(['a'])).steer, 1, 'A should use the inverted left steering axis');
-assert.equal(readKeyboardInput(new Set(['arrowleft'])).steer, 1, 'Left arrow should steer left');
-assert.equal(readKeyboardInput(new Set(['d'])).steer, -1, 'D should steer right');
-assert.equal(readKeyboardInput(new Set(['arrowright'])).steer, -1, 'Right arrow should steer right');
+assert.equal(readKeyboardInput(new Set(['a'])).steer, -1, 'A should steer left in the 3D view');
+assert.equal(readKeyboardInput(new Set(['arrowleft'])).steer, -1, 'Left arrow should steer left');
+assert.equal(readKeyboardInput(new Set(['d'])).steer, 1, 'D should steer right');
+assert.equal(readKeyboardInput(new Set(['arrowright'])).steer, 1, 'Right arrow should steer right');
 
 const parkedCar = createCarState(0, 0, 0);
 assert.equal(parkedCar.speedMph, 0, 'a new run must start stationary');
@@ -32,18 +32,18 @@ assert.ok(straightCar.z > 20, 'the car should advance in world space');
 const leftCar = createCarState(0, 0, 0);
 leftCar.speedMph = 80;
 for (let frame = 0; frame < 30; frame += 1) {
-    updateCarPhysics(leftCar, { steer: 1, throttle: true, brake: false }, 1 / 60, 'asphalt', 0);
+    updateCarPhysics(leftCar, readKeyboardInput(new Set(['a'])), 1 / 60, 'asphalt', 0);
 }
-assert.ok(leftCar.worldHeading < 0, 'left input should rotate the car nose left');
-assert.ok(leftCar.x < 0, 'a left-facing car should move toward the left side of the world');
-assert.ok(leftCar.steeringAngle < 0, 'the steering wheel should turn left while input is held');
+assert.ok(leftCar.worldHeading > 0, 'A should rotate the car left in the 3D view');
+assert.ok(leftCar.x > 0, 'A should move the car toward the visible left side');
+assert.ok(leftCar.steeringAngle > 0, 'the steering angle should follow the corrected left input');
 
 const briefTapCar = createCarState(0, 0, 0);
 briefTapCar.speedMph = 80;
 for (let frame = 0; frame < 6; frame += 1) {
-    updateCarPhysics(briefTapCar, { steer: 1 }, 1 / 60, 'asphalt', 0);
+    updateCarPhysics(briefTapCar, readKeyboardInput(new Set(['arrowleft'])), 1 / 60, 'asphalt', 0);
 }
-assert.ok(briefTapCar.worldHeading < -0.01, 'a brief left tap should produce a visible nose turn');
+assert.ok(briefTapCar.worldHeading > 0.01, 'a brief left tap should produce a visible left turn');
 
 const headingAfterInput = leftCar.worldHeading;
 for (let frame = 0; frame < 90; frame += 1) {
@@ -65,10 +65,10 @@ assert.equal(offsetCar.lateralPosition, 0.4, 'stability must not magnetically re
 const rightCar = createCarState(0, 0, 0);
 rightCar.speedMph = 80;
 for (let frame = 0; frame < 30; frame += 1) {
-    updateCarPhysics(rightCar, { steer: -1, throttle: true, brake: false }, 1 / 60, 'asphalt', 0);
+    updateCarPhysics(rightCar, readKeyboardInput(new Set(['d'])), 1 / 60, 'asphalt', 0);
 }
-assert.ok(rightCar.worldHeading > 0, 'right input should rotate the car nose right');
-assert.ok(rightCar.x > 0, 'a right-facing car should move toward the right side of the world');
+assert.ok(rightCar.worldHeading < 0, 'D should rotate the car right in the 3D view');
+assert.ok(rightCar.x < 0, 'D should move the car toward the visible right side');
 
 const offRoadCar = createCarState(0, 0, 0);
 const crash = evaluateRoadBoundary(offRoadCar, 1.15, 0, 7.6, 1 / 60);
