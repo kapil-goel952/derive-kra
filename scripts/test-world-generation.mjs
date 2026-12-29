@@ -1,11 +1,6 @@
 import assert from 'node:assert/strict';
 
-import { BIOME_IDS, getAllTrackPieces } from '../src/game/world/biomes.ts';
-import {
-    createEmptyTrackChunk,
-    TrackGenerator
-} from '../src/game/world/generator.ts';
-import { TrackWorld } from '../src/game/world/track-world.ts';
+import { easeBiomeProgress } from '../src/game/3d/biome-manager.ts';
 import {
     projectChunkPosition,
     ROAD_CLEARANCE,
@@ -13,7 +8,12 @@ import {
     terrainHeightAt,
     terrainSurfaceHeightAt
 } from '../src/game/3d/terrain-height.ts';
-import { easeBiomeProgress } from '../src/game/3d/biome-manager.ts';
+import { BIOME_IDS, getAllTrackPieces } from '../src/game/world/biomes.ts';
+import {
+    createEmptyTrackChunk,
+    TrackGenerator
+} from '../src/game/world/generator.ts';
+import { TrackWorld } from '../src/game/world/track-world.ts';
 
 function generateSequence(seed, count) {
     const generator = new TrackGenerator(seed);
