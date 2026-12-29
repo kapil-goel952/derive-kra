@@ -149,6 +149,8 @@ export function initRoughnessLightingLab(): () => void {
         });
         status.textContent = 'WebGL lit sprite ready. Drag the cyan light across the material.';
     } catch (error) {
+        renderer?.dispose();
+        renderer = null;
         status.textContent = error instanceof Error
             ? error.message
             : 'Unable to initialize the 2D lighting preview.';
