@@ -3,17 +3,25 @@ import * as pc from 'playcanvas';
 import type { TrackWorld } from '../world/track-world';
 
 import type { BiomePalette } from './biome-manager';
-import { terrainHeightAt } from './terrain-height';
+import { terrainSurfaceHeightAt } from './terrain-height';
 
-const GRID_SEGMENTS = 32;
+const GRID_SEGMENTS = 112;
 const TERRAIN_RADIUS = 900;
-const RECENTER_DISTANCE = 72;
+const GRID_DISTRIBUTION_STRENGTH = 3.6;
+const RECENTER_DISTANCE = 36;
 
 function createMaterial(color: pc.Color): pc.StandardMaterial {
     const material = new pc.StandardMaterial();
     material.diffuse = color;
     material.update();
     return material;
+}
+
+function gridCoordinate(index: number): number {
+    const normalized = (index / GRID_SEGMENTS) * 2 - 1;
+    return TERRAIN_RADIUS *
+        Math.sinh(normalized * GRID_DISTRIBUTION_STRENGTH) /
+        Math.sinh(GRID_DISTRIBUTION_STRENGTH);
 }
 
 export class TerrainBackdrop {
@@ -45,24 +53,20 @@ export class TerrainBackdrop {
         palette: BiomePalette,
         world: TrackWorld
     ): void {
-        const recenter =
-            !Number.isFinite(this.lastX) ||
-            Math.hypot(centerX - this.lastX, centerZ - this.lastZ) >= RECENTER_DISTANCE ||
-            Math.abs(groundY - this.lastY) >= 3 ||
-            Math.abs(palette.terrainAmplitude - this.lastAmplitude) >= 0.2;
+        const moved = !Number.isFinite(this.lastX) ||
+            Math.hypot(centerX - this.lastX, centerZ - this.lastZ) >= RECENTER_DISTANCE;
+        const elevationChanged = !Number.isFinite(this.lastY) ||
+            Math.abs(groundY - this.lastY) >= 0.35;
+        const terrainChanged = !Number.isFinite(this.lastAmplitude) ||
+            Math.abs(palette.terrainAmplitude - this.lastAmplitude) >= 0.12;
 
-        if (recenter) {
+        if (moved || elevationChanged || terrainChanged) {
             this.updateGeometry(centerX, centerZ, groundY, palette.terrainAmplitude, world);
-            this.root.setPosition(centerX, groundY - 0.15, centerZ);
+            this.root.setPosition(centerX, groundY, centerZ);
             this.lastX = centerX;
             this.lastZ = centerZ;
             this.lastY = groundY;
             this.lastAmplitude = palette.terrainAmplitude;
-        } else if (
-            Math.abs(groundY - this.lastY) > 0.01
-        ) {
-            this.root.setPosition(this.lastX, groundY - 0.15, this.lastZ);
-            this.lastY = groundY;
         }
 
         const old = this.material.diffuse;
@@ -87,27 +91,29 @@ export class TerrainBackdrop {
         const normals: number[] = [];
         const heights: number[] = [];
         const indices: number[] = [];
-        const spacing = (TERRAIN_RADIUS * 2) / GRID_SEGMENTS;
+        const coordinates = Array.from(
+            { length: GRID_SEGMENTS + 1 },
+            (_, index) => gridCoordinate(index)
+        );
 
         for (let row = 0; row <= GRID_SEGMENTS; row += 1) {
-            const localZ = -TERRAIN_RADIUS + row * spacing;
+            const localZ = coordinates[row];
             for (let column = 0; column <= GRID_SEGMENTS; column += 1) {
-                const localX = -TERRAIN_RADIUS + column * spacing;
+                const localX = coordinates[column];
                 const worldX = centerX + localX;
                 const worldZ = centerZ + localZ;
                 const projection = world.projectPosition(worldX, worldZ);
-                const roadHeight = projection?.y ?? groundY;
-                const lateralDistance = Math.abs(projection?.lateralOffset ?? TERRAIN_RADIUS);
-                const roadHalfWidth = projection?.roadHalfWidth ?? 0;
-                const terrainBlend = Math.max(
-                    0,
-                    Math.min(1, (lateralDistance - roadHalfWidth - 3) / 18)
+                const surfaceY = terrainSurfaceHeightAt(
+                    worldX,
+                    worldZ,
+                    groundY,
+                    amplitude,
+                    projection
                 );
-                const y = roadHeight - groundY +
-                    terrainHeightAt(worldX, worldZ, amplitude) * terrainBlend;
+                const localY = surfaceY - groundY;
 
-                positions.push(localX, y, localZ);
-                heights.push(y);
+                positions.push(localX, localY, localZ);
+                heights.push(localY);
             }
         }
 
@@ -120,10 +126,10 @@ export class TerrainBackdrop {
                 const front = Math.min(GRID_SEGMENTS, row + 1);
                 const slopeX = (
                     heights[row * stride + right] - heights[row * stride + left]
-                ) / ((right - left) * spacing || 1);
+                ) / (coordinates[right] - coordinates[left] || 1);
                 const slopeZ = (
                     heights[front * stride + column] - heights[back * stride + column]
-                ) / ((front - back) * spacing || 1);
+                ) / (coordinates[front] - coordinates[back] || 1);
                 const normal = new pc.Vec3(-slopeX, 1, -slopeZ).normalize();
                 normals.push(normal.x, normal.y, normal.z);
             }

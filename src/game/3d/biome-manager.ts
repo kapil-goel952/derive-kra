@@ -34,6 +34,11 @@ function mix(from: pc.Color, to: pc.Color, amount: number): pc.Color {
     );
 }
 
+export function easeBiomeProgress(progress: number): number {
+    const t = Math.max(0, Math.min(1, progress));
+    return t * t * (3 - 2 * t);
+}
+
 function paletteFor(id: BiomeId): BiomePalette {
     if (id === 'desert') {
         return {
@@ -73,13 +78,14 @@ export class BiomeManager {
         if (!blend.previous || blend.progress >= 1) return current;
 
         const previous = paletteFor(blend.previous.id);
+        const progress = easeBiomeProgress(blend.progress);
         return {
-            ground: mix(previous.ground, current.ground, blend.progress),
-            road: mix(previous.road, current.road, blend.progress),
-            rail: mix(previous.rail, current.rail, blend.progress),
-            accent: mix(previous.accent, current.accent, blend.progress),
+            ground: mix(previous.ground, current.ground, progress),
+            road: mix(previous.road, current.road, progress),
+            rail: mix(previous.rail, current.rail, progress),
+            accent: mix(previous.accent, current.accent, progress),
             terrainAmplitude: previous.terrainAmplitude +
-                (current.terrainAmplitude - previous.terrainAmplitude) * blend.progress
+                (current.terrainAmplitude - previous.terrainAmplitude) * progress
         };
     }
 

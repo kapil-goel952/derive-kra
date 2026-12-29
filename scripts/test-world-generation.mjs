@@ -6,6 +6,14 @@ import {
     TrackGenerator
 } from '../src/game/world/generator.ts';
 import { TrackWorld } from '../src/game/world/track-world.ts';
+import {
+    projectChunkPosition,
+    ROAD_CLEARANCE,
+    terrainBlendAt,
+    terrainHeightAt,
+    terrainSurfaceHeightAt
+} from '../src/game/3d/terrain-height.ts';
+import { easeBiomeProgress } from '../src/game/3d/biome-manager.ts';
 
 function generateSequence(seed, count) {
     const generator = new TrackGenerator(seed);
@@ -93,6 +101,99 @@ const firstRun = generateSequence(seed, 120);
 const secondRun = generateSequence(seed, 120);
 
 assert.deepEqual(firstRun, secondRun, 'same seed must reproduce the same track');
+
+// Each game start and R restart receives a fresh random seed. Check that the
+// generator's seeded opening-biome selection covers every available biome.
+const openingBiomes = new Set();
+for (let runSeed = 1; runSeed <= 128; runSeed += 1) {
+    const generator = new TrackGenerator(runSeed);
+    const firstChunk = createEmptyTrackChunk();
+    generator.generateNextChunk(firstChunk);
+    openingBiomes.add(firstChunk.biomeId);
+}
+assert.deepEqual(
+    [...openingBiomes].sort(),
+    [...BIOME_IDS].sort(),
+    'different run seeds should make every biome eligible as the starting biome'
+);
+
+// The terrain bed follows the banked road surface and remains below it.
+const roadProjection = {
+    y: 18,
+    lateralOffset: 0,
+    roadHalfWidth: 7.6,
+    bank: 0.24
+};
+const roadCenterTerrain = terrainSurfaceHeightAt(123, -47, 18, 9, roadProjection);
+assert.ok(
+    Math.abs(roadCenterTerrain - (18 - ROAD_CLEARANCE)) < 1e-9,
+    'terrain beneath the road centre should remain below the road surface'
+);
+
+const bankedEdgeProjection = { ...roadProjection, lateralOffset: 7.6 };
+const bankedEdge = terrainSurfaceHeightAt(123, -47, 18, 9, bankedEdgeProjection);
+const expectedBankedEdge = 18 + Math.sin(0.24) * 7.6 - ROAD_CLEARANCE;
+assert.ok(
+    Math.abs(bankedEdge - expectedBankedEdge) < 1e-9,
+    'terrain clearance should follow the banked road edge height'
+);
+
+assert.equal(
+    terrainBlendAt(7.6 + 2, 7.6),
+    0,
+    'terrain should stay clamped below the road and shoulder'
+);
+assert.equal(
+    terrainBlendAt(7.6 + 28.25, 7.6),
+    1,
+    'rolling hills should reach full height beyond the shoulder transition'
+);
+
+let previousTerrainY = bankedEdge;
+for (let lateralOffset = 7.6; lateralOffset <= 48; lateralOffset += 0.5) {
+    const sampleY = terrainSurfaceHeightAt(
+        123 + lateralOffset - 7.6,
+        -47,
+        18,
+        9,
+        { ...roadProjection, lateralOffset }
+    );
+    assert.ok(Number.isFinite(sampleY), 'blended terrain height must be finite');
+    assert.ok(
+        Math.abs(sampleY - previousTerrainY) < 0.6,
+        'terrain should not form a visible vertical step along the road shoulder'
+    );
+    previousTerrainY = sampleY;
+}
+
+const offRoadHeight = terrainSurfaceHeightAt(123, -47, 18, 9, null);
+assert.ok(
+    Math.abs(offRoadHeight - (18 + terrainHeightAt(123, -47, 9) - ROAD_CLEARANCE)) < 1e-9,
+    'terrain outside the generated road area should use the rolling ground height'
+);
+
+const projectionChunk = createEmptyTrackChunk();
+new TrackGenerator(seed).generateNextChunk(projectionChunk);
+const projectionPoint = projectionChunk.points[5];
+const rightX = Math.cos(projectionPoint.heading);
+const rightZ = -Math.sin(projectionPoint.heading);
+const projectedProp = projectChunkPosition(
+    projectionChunk,
+    projectionPoint.x + rightX * 4,
+    projectionPoint.z + rightZ * 4
+);
+assert.ok(projectedProp, 'roadside prop positions should project onto their owning track tile');
+assert.ok(
+    Math.abs((projectedProp?.lateralOffset ?? 0) - 4) < 1,
+    'roadside terrain projection should preserve the correct bank/lateral offset'
+);
+
+assert.equal(easeBiomeProgress(0), 0);
+assert.equal(easeBiomeProgress(1), 1);
+assert.ok(
+    easeBiomeProgress(0.25) < 0.25 && easeBiomeProgress(0.75) > 0.75,
+    'biome colors should ease smoothly instead of changing at a constant linear rate'
+);
 assert.deepEqual(
     [...new Set(firstRun.map((chunk) => chunk.biomeId))].sort(),
     [...BIOME_IDS].sort(),

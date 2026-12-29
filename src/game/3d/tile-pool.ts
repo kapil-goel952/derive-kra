@@ -3,7 +3,10 @@ import * as pc from 'playcanvas';
 import type { PathSample, TrackChunk } from '../world/types';
 
 import type { TileMaterials } from './biome-manager';
-import { terrainHeightAt } from './terrain-height';
+import {
+    projectChunkPosition,
+    terrainSurfaceHeightAt
+} from './terrain-height';
 
 type PropKind =
     | 'pine'
@@ -71,6 +74,41 @@ function bank(point: PathSample): number {
     return point.bank ?? 0;
 }
 
+function sampleTerrainHeight(
+    chunk: TrackChunk,
+    x: number,
+    z: number,
+    fallbackGroundY: number,
+    amplitude: number
+): number {
+    return terrainSurfaceHeightAt(
+        x,
+        z,
+        fallbackGroundY,
+        amplitude,
+        projectChunkPosition(chunk, x, z)
+    );
+}
+
+function terrainSlopeAt(
+    chunk: TrackChunk,
+    x: number,
+    z: number,
+    fallbackGroundY: number,
+    amplitude: number
+): { x: number; z: number } {
+    const sampleStep = 2;
+    const left = sampleTerrainHeight(chunk, x - sampleStep, z, fallbackGroundY, amplitude);
+    const right = sampleTerrainHeight(chunk, x + sampleStep, z, fallbackGroundY, amplitude);
+    const back = sampleTerrainHeight(chunk, x, z - sampleStep, fallbackGroundY, amplitude);
+    const front = sampleTerrainHeight(chunk, x, z + sampleStep, fallbackGroundY, amplitude);
+
+    return {
+        x: (right - left) / (sampleStep * 2),
+        z: (front - back) / (sampleStep * 2)
+    };
+}
+
 export class TilePool {
     private readonly app: pc.Application;
     private readonly parent: pc.Entity;
@@ -78,6 +116,7 @@ export class TilePool {
     private readonly freeTiles: TrackTile[] = [];
     private readonly freeProps = new Map<PropKind, pc.Entity[]>();
     private readonly propMaterials = new Map<string, pc.StandardMaterial>();
+    private readonly propShadows = new WeakMap<pc.Entity, pc.Entity>();
     private readonly activeTiles = new Set<TrackTile>();
 
     constructor(app: pc.Application, parent: pc.Entity, capacity = MAX_TILES) {
@@ -254,25 +293,37 @@ export class TilePool {
                     ? 1.35 + random() * 1.15
                     : 1.05 + random() * 0.8;
             const lateralOffset = offset * side;
-            const terrainBlend = Math.max(
-                0,
-                Math.min(1, (Math.abs(offset) - chunk.roadHalfWidth - 3) / 18)
-            );
             const propX = point.x + rightX * lateralOffset;
             const propZ = point.z + rightZ * lateralOffset;
-            const terrainHeight = terrainHeightAt(propX, propZ, terrainAmplitude) * terrainBlend;
-            entity.setLocalScale(scale, scale, scale);
-            const bankBlend = Math.max(
-                0,
-                Math.min(1, (chunk.roadHalfWidth + 18 - Math.abs(offset)) / 18)
-            );
-            entity.setPosition(
+            const terrainY = sampleTerrainHeight(
+                chunk,
                 propX,
-                height(point) + Math.sin(bank(point)) * lateralOffset * bankBlend -
-                    0.15 + terrainHeight,
-                propZ
+                propZ,
+                height(point),
+                terrainAmplitude
             );
-            entity.setLocalEulerAngles(0, random() * 360, 0);
+            const slope = terrainSlopeAt(
+                chunk,
+                propX,
+                propZ,
+                height(point),
+                terrainAmplitude
+            );
+            const verticalBias = propKind === 'pine' || propKind === 'snow-pine' ||
+                propKind === 'deciduous'
+                ? 0.18
+                : propKind === 'boulder' || propKind === 'snow-rock'
+                    ? 0.72
+                    : propKind === 'mesa' ? 0.35 : 0.22;
+            const tiltX = -Math.atan(slope.z) * pc.math.RAD_TO_DEG * verticalBias;
+            const tiltZ = Math.atan(slope.x) * pc.math.RAD_TO_DEG * verticalBias;
+
+            entity.setLocalScale(scale, scale, scale);
+            const shadow = this.propShadows.get(entity);
+            shadow?.setLocalPosition(0, 0.205 / scale, 0);
+            shadow?.setLocalScale(1.15, 0.025 / scale, 1.15);
+            entity.setPosition(propX, terrainY - 0.2, propZ);
+            entity.setLocalEulerAngles(tiltX, random() * 360, tiltZ);
             entity.enabled = true;
             tile.props.push({ entity, kind: propKind });
         }
@@ -286,17 +337,21 @@ export class TilePool {
                 const point = chunk.points[sampleIndex];
                 if (!point) continue;
                 const offset = chunk.roadHalfWidth + 12;
-                const entity = this.acquireProp(warningKind);
                 const rightX = Math.cos(point.heading);
                 const rightZ = -Math.sin(point.heading);
                 const lateralOffset = offset * warningSide;
-                entity.setLocalScale(1.15, 1.15, 1.15);
-                entity.setPosition(
-                    point.x + rightX * lateralOffset,
-                    height(point) + Math.sin(bank(point)) * lateralOffset *
-                        Math.max(0, Math.min(1, (chunk.roadHalfWidth + 18 - offset) / 18)) - 0.15,
-                    point.z + rightZ * lateralOffset
+                const warningX = point.x + rightX * lateralOffset;
+                const warningZ = point.z + rightZ * lateralOffset;
+                const warningGroundY = sampleTerrainHeight(
+                    chunk,
+                    warningX,
+                    warningZ,
+                    height(point),
+                    terrainAmplitude
                 );
+                const entity = this.acquireProp(warningKind);
+                entity.setLocalScale(1.15, 1.15, 1.15);
+                entity.setPosition(warningX, warningGroundY - 0.04, warningZ);
                 entity.setEulerAngles(0, point.heading * pc.math.RAD_TO_DEG, 0);
                 entity.enabled = true;
                 tile.props.push({ entity, kind: warningKind });
@@ -359,6 +414,19 @@ export class TilePool {
         };
         const foliage = this.getPropMaterial(kind, colors[kind]);
         const bark = this.getPropMaterial('tree-bark', '#6c4a32');
+
+        if (kind !== 'chevron-left' && kind !== 'chevron-right') {
+            const contactShadow = new pc.Entity('PropContactShadow');
+            contactShadow.addComponent('model', { type: 'cylinder' });
+            contactShadow.setLocalPosition(0, 0.2, 0);
+            contactShadow.setLocalScale(1.15, 0.025, 1.15);
+            contactShadow.model!.material = this.getPropMaterial(
+                'prop-contact-shadow',
+                '#343b31'
+            );
+            entity.addChild(contactShadow);
+            this.propShadows.set(entity, contactShadow);
+        }
 
         if (kind === 'chevron-left' || kind === 'chevron-right') {
             const signWhite = this.getPropMaterial('chevron-white', '#fff8e8');

@@ -18,10 +18,20 @@ const app = new pc.Application(canvas, {
 app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
 app.setCanvasResolution(pc.RESOLUTION_AUTO);
 
-const SEED = 0x51f15e;
+function createRunSeed(): number {
+    const value = new Uint32Array(1);
+    try {
+        window.crypto.getRandomValues(value);
+    } catch {
+        value[0] = Math.floor(Math.random() * 0x1_0000_0000);
+    }
+    return value[0] || 1;
+}
+
+let runSeed = createRunSeed();
 const SPAWN_DISTANCE = 42;
 const root = app.root;
-const track = new TrackManager(app, root, SEED);
+const track = new TrackManager(app, root, runSeed);
 const start = track.sampleAt(SPAWN_DISTANCE);
 const controller = new CarController(track, start);
 const car = controller.state;
@@ -141,7 +151,8 @@ function syncTrackAndTerrain(): void {
 }
 
 function restart(): void {
-    controller.restart(SEED, SPAWN_DISTANCE);
+    runSeed = createRunSeed();
+    controller.restart(runSeed, SPAWN_DISTANCE);
     touchKeys.clear();
     syncTrackAndTerrain();
     vehicle.setPosition(car.x, controller.height, car.z);
