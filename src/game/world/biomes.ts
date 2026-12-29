@@ -98,7 +98,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDefinition>> = {
     },
     mountain: {
         id: 'mountain',
-        name: 'Mountain',
+        name: 'Snow & Alpine',
         weather: 'mist',
         regionMinPieces: 8,
         regionMaxPieces: 10,
