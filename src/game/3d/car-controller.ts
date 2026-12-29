@@ -2,7 +2,7 @@ import {
     createCarState,
     evaluateRoadBoundary,
     updateCarPhysics
-} from '../vehicle/arcade-physics';
+} from '../vehicle/arcade-physics.ts';
 
 import type { TrackManager } from './track-manager';
 
