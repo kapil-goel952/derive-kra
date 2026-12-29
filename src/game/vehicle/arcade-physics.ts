@@ -100,7 +100,7 @@ export function updateCarPhysics(
     const steeringRatio = car.steeringAngle / MAX_STEERING_ANGLE;
     const targetYawRate = input.steer === 0
         ? -headingError * HEADING_RECOVERY_RATE * grip
-        : -steeringRatio * MAX_YAW_RATE * speedFactor * grip;
+        : steeringRatio * MAX_YAW_RATE * speedFactor * grip;
     const yawResponse = input.steer === 0 ? RELEASE_YAW_RESPONSE : YAW_RESPONSE;
     const yawBlend = 1 - Math.exp(-yawResponse * dt);
 
