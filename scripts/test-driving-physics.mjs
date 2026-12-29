@@ -26,7 +26,7 @@ assert.ok(straightCar.z > 20, 'the car should advance in world space');
 const leftCar = createCarState(0, 0, 0);
 leftCar.speedMph = 80;
 for (let frame = 0; frame < 30; frame += 1) {
-    updateCarPhysics(leftCar, { steer: -1, throttle: true, brake: false }, 1 / 60, 'asphalt', 0);
+    updateCarPhysics(leftCar, { steer: 1, throttle: true, brake: false }, 1 / 60, 'asphalt', 0);
 }
 assert.ok(leftCar.worldHeading < 0, 'left input should rotate the car nose left');
 assert.ok(leftCar.x < 0, 'a left-facing car should move toward the left side of the world');
@@ -35,7 +35,7 @@ assert.ok(leftCar.steeringAngle < 0, 'the steering wheel should turn left while 
 const briefTapCar = createCarState(0, 0, 0);
 briefTapCar.speedMph = 80;
 for (let frame = 0; frame < 6; frame += 1) {
-    updateCarPhysics(briefTapCar, { steer: -1 }, 1 / 60, 'asphalt', 0);
+    updateCarPhysics(briefTapCar, { steer: 1 }, 1 / 60, 'asphalt', 0);
 }
 assert.ok(briefTapCar.worldHeading < -0.01, 'a brief left tap should produce a visible nose turn');
 
@@ -59,7 +59,7 @@ assert.equal(offsetCar.lateralPosition, 0.4, 'stability must not magnetically re
 const rightCar = createCarState(0, 0, 0);
 rightCar.speedMph = 80;
 for (let frame = 0; frame < 30; frame += 1) {
-    updateCarPhysics(rightCar, { steer: 1, throttle: true, brake: false }, 1 / 60, 'asphalt', 0);
+    updateCarPhysics(rightCar, { steer: -1, throttle: true, brake: false }, 1 / 60, 'asphalt', 0);
 }
 assert.ok(rightCar.worldHeading > 0, 'right input should rotate the car nose right');
 assert.ok(rightCar.x > 0, 'a right-facing car should move toward the right side of the world');
