@@ -17,6 +17,7 @@ export interface TrackTile {
 const MAX_TILES = 18;
 const MAX_PROPS_PER_TILE = 8;
 const TERRAIN_HALF_WIDTH = 76;
+const TERRAIN_SEGMENTS = 8;
 
 function createMaterial(diffuse: pc.Color): pc.StandardMaterial {
     const material = new pc.StandardMaterial();
@@ -185,11 +186,20 @@ export class TilePool {
                     -Math.sin(point.pitch ?? 0) * Math.cos(point.heading)
                 );
 
-                const terrainWidth = TERRAIN_HALF_WIDTH;
+            }
+
+            const terrainAmplitude = chunk.biomeId === 'desert' ? 3.2
+                : chunk.biomeId === 'jungle' ? 1.35 : 2.1;
+            for (let section = 0; section <= TERRAIN_SEGMENTS; section += 1) {
+                const offset = ((section / TERRAIN_SEGMENTS) * 2 - 1) * TERRAIN_HALF_WIDTH;
+                const blend = Math.max(0, Math.min(1, (Math.abs(offset) - halfWidth - 3) / 18));
+                const wave = Math.sin(point.x * 0.035 + point.z * 0.018 + offset * 0.09) *
+                    Math.cos(point.z * 0.025 - offset * 0.12);
+                const terrainHeight = wave * terrainAmplitude * blend;
                 terrainPositions.push(
-                    point.x + rightX * terrainWidth * side,
-                    centerY + Math.sin(localBank) * terrainWidth * side - 0.15,
-                    point.z + rightZ * terrainWidth * side
+                    point.x + rightX * offset,
+                    centerY + Math.sin(localBank) * offset - 0.15 + terrainHeight,
+                    point.z + rightZ * offset
                 );
                 terrainNormals.push(0, 1, 0);
             }
@@ -209,15 +219,20 @@ export class TilePool {
             if (index === 0) continue;
             const previous = index - 1;
             const roadBase = index * 2;
-            const terrainBase = index * 2;
             roadIndices.push(
                 (previous * 2), roadBase, (previous * 2) + 1,
                 (previous * 2) + 1, roadBase, roadBase + 1
             );
-            terrainIndices.push(
-                (previous * 2), terrainBase, (previous * 2) + 1,
-                (previous * 2) + 1, terrainBase, terrainBase + 1
-            );
+            const previousTerrainBase = previous * (TERRAIN_SEGMENTS + 1);
+            const terrainBase = index * (TERRAIN_SEGMENTS + 1);
+            for (let section = 0; section < TERRAIN_SEGMENTS; section += 1) {
+                const before = previousTerrainBase + section;
+                const current = terrainBase + section;
+                terrainIndices.push(
+                    before, current, before + 1,
+                    before + 1, current, current + 1
+                );
+            }
 
             const railBase = index * 4;
             const previousRail = previous * 4;
@@ -264,11 +279,19 @@ export class TilePool {
             const scale = 0.75 + random() * 0.9;
             const propKind = this.getPropKind(entity, kinds);
             const propHeight = kindHeight(propKind);
+            const lateralOffset = offset * side;
+            const terrainAmplitude = chunk.biomeId === 'desert' ? 3.2
+                : chunk.biomeId === 'jungle' ? 1.35 : 2.1;
+            const terrainBlend = Math.max(0, Math.min(1, (Math.abs(offset) - chunk.roadHalfWidth - 3) / 18));
+            const wave = Math.sin(point.x * 0.035 + point.z * 0.018 + lateralOffset * 0.09) *
+                Math.cos(point.z * 0.025 - lateralOffset * 0.12);
+            const terrainHeight = wave * terrainAmplitude * terrainBlend;
             entity.setLocalScale(scale, scale, scale);
             entity.setPosition(
-                point.x + rightX * offset * side,
-                height(point) + propHeight * scale,
-                point.z + rightZ * offset * side
+                point.x + rightX * lateralOffset,
+                height(point) + Math.sin(bank(point)) * lateralOffset - 0.15 +
+                    terrainHeight + propHeight * scale,
+                point.z + rightZ * lateralOffset
             );
             entity.setLocalEulerAngles(0, random() * 360, 0);
             entity.enabled = true;
