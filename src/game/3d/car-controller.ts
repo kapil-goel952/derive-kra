@@ -4,9 +4,7 @@ import {
     updateCarPhysics
 } from '../vehicle/arcade-physics';
 import type { CarState, DrivingInput } from '../vehicle/arcade-physics';
-
 import type { PathSample, TrackProjection } from '../world/types';
-
 import type { TrackManager } from './track-manager';
 
 export interface CarUpdateResult {
