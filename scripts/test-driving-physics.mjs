@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
-import { CameraRig } from '../src/game/camera-rig.ts';
 import { readKeyboardInput } from '../src/game/3d/car-controller.ts';
+import { CameraRig } from '../src/game/camera-rig.ts';
 import {
     createCarState,
     evaluateRoadBoundary,
