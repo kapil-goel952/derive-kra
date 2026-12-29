@@ -8,6 +8,8 @@ import type { WorldVehicleRenderState } from './game/rendering/interpolation';
 import { clipPolygonToDepthRange } from './game/rendering/road-projection';
 import type { CameraSpacePoint } from './game/rendering/road-projection';
 import { createTerrainNoisePattern } from './game/rendering/terrain-noise';
+import { getSceneryLateralOffset, getSceneryPropSize } from './game/rendering/scenery-layout';
+import { nextRenderScale } from './game/rendering/render-quality';
 import {
     createCarState,
     evaluateRoadBoundary,
@@ -81,8 +83,9 @@ const restartControl = restartButton;
 const FIXED_STEP = 1 / 60;
 const MAX_FRAME_DELTA = 0.1;
 const MAX_STEPS_PER_FRAME = 6;
-const MAX_PIXEL_RATIO = 1.5;
-const MAX_RENDER_DEPTH = 1000;
+const MAX_PIXEL_RATIO = 1;
+const MIN_PIXEL_RATIO = 0.65;
+const MAX_RENDER_DEPTH = 720;
 const MIN_RENDER_DEPTH = 2.2;
 
 interface ScreenPoint {
@@ -159,6 +162,11 @@ let cameraMode: CameraMode = 'chase';
 let width = 0;
 let height = 0;
 let pixelRatio = 1;
+let renderScale = 1;
+let qualityWindowStart = 0;
+let qualityFrameTimeTotal = 0;
+let qualityFrameCount = 0;
+let qualityWindowStarted = false;
 let lastFrameTime = 0;
 let accumulator = 0;
 let animationFrame = 0;
@@ -194,7 +202,11 @@ function updateVehicleRenderPose(alpha: number): void {
 
 
 function resizeCanvas(): void {
-    pixelRatio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
+    pixelRatio = clamp(
+        Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO) * renderScale,
+        MIN_PIXEL_RATIO,
+        MAX_PIXEL_RATIO
+    );
     width = window.innerWidth;
     height = window.innerHeight;
 
@@ -381,42 +393,27 @@ function drawSkyAndTerrain(palette: BiomePalette, biomeId: BiomeId): void {
     context.fillStyle = ground;
     context.fillRect(0, horizon, width, height - horizon);
 
-    // The cached material tile is drawn in perspective bands: detail is
-    // tighter near the horizon and grows toward the player. Noise is generated
-    // once at startup; this loop only draws the cached pattern.
+    // Apply one subtle, camera-scrolling material pass. The old seven clipped
+    // perspective bands created visible horizontal seams and repeated full-ground
+    // drawing work every frame.
     const terrainPattern = terrainNoisePatterns.get(biomeId);
     if (terrainPattern) {
         const textureOffsetX = -(((cameraRig.pose.x * 0.18) % 256 + 256) % 256);
         const textureOffsetY = (((cameraRig.pose.z * 0.18) % 256) + 256) % 256;
-        const groundHeight = height - horizon;
-        const bandCount = 7;
+        const textureScale = 0.76;
 
-        for (let band = 0; band < bandCount; band += 1) {
-            const progress = (band + 0.5) / bandCount;
-            const bandTop = horizon + groundHeight * band / bandCount;
-            const bandBottom = horizon + groundHeight * (band + 1) / bandCount;
-            const bandHeight = bandBottom - bandTop;
-            const textureScale = 0.48 + progress * 1.18;
-            const textureAlpha = (biomeId === 'snow' ? 0.38 : 0.48) + progress * 0.36;
-
-            context.save();
-            context.beginPath();
-            context.rect(0, bandTop, width, bandHeight + 1);
-            context.clip();
-
-            context.translate(0, bandTop);
-            context.scale(textureScale, textureScale);
-            context.translate(textureOffsetX, textureOffsetY);
-            context.globalAlpha = textureAlpha;
-            context.fillStyle = terrainPattern;
-            context.fillRect(
-                -textureOffsetX,
-                -textureOffsetY,
-                width / textureScale,
-                bandHeight / textureScale + 1
-            );
-            context.restore();
-        }
+        context.save();
+        context.translate(textureOffsetX, textureOffsetY);
+        context.scale(textureScale, textureScale);
+        context.globalAlpha = biomeId === 'snow' ? 0.11 : 0.15;
+        context.fillStyle = terrainPattern;
+        context.fillRect(
+            -textureOffsetX / textureScale,
+            (horizon - textureOffsetY) / textureScale,
+            width / textureScale,
+            (height - horizon) / textureScale
+        );
+        context.restore();
     }
 
     context.fillStyle = 'rgba(255, 255, 255, 0.07)';
@@ -519,19 +516,23 @@ function drawSceneryProp(
     perspective: number,
     seed: number
 ): void {
-    const size = Math.max(3, (5 + perspective * 17) * (0.84 + (seed % 5) * 0.07));
-
     if (style === 'pine-forest' || style === 'frozen-cliff' || style === 'alpine-pass') {
-        drawPine(x, y, size * 1.7, biomeId === 'snow');
+        const size = getSceneryPropSize(perspective, 'tree', seed);
+        drawPine(x, y, size * 1.5, biomeId === 'snow');
     } else if (style === 'jungle-canopy' || style === 'river' || style === 'waterfall') {
-        drawJungleTree(x, y, size * 1.7);
+        const size = getSceneryPropSize(perspective, 'tree', seed);
+        drawJungleTree(x, y, size * 1.55);
     } else if (style === 'tunnel' || style === 'rock-arch') {
-        drawTunnelArch(x, y, size * 1.8);
+        const size = getSceneryPropSize(perspective, 'arch', seed);
+        drawTunnelArch(x, y, size * 1.7);
     } else if (biomeId === 'desert') {
+        const size = getSceneryPropSize(perspective, 'rock', seed);
         drawDesertRock(x, y, size * 1.25, seed % 2 === 0 ? '#b85b32' : '#d98543');
     } else if (biomeId === 'mountain') {
+        const size = getSceneryPropSize(perspective, 'rock', seed);
         drawDesertRock(x, y, size * 1.4, '#717d7c');
     } else {
+        const size = getSceneryPropSize(perspective, 'tree', seed);
         drawPine(x, y, size * 1.3, false);
     }
 }
@@ -541,18 +542,17 @@ function drawSceneryChunk(chunk: TrackChunk): void {
 
     if (!sample) return;
 
-    const hasLeft = projectPathOffset(
-        sample,
-        -(chunk.roadHalfWidth + 5.5),
-        projectedSceneryLeft
-    );
-    const hasRight = projectPathOffset(
-        sample,
-        chunk.roadHalfWidth + 5.5,
-        projectedSceneryRight
-    );
+    const sceneryOffset = getSceneryLateralOffset(chunk.roadHalfWidth);
+    const hasLeft = projectPathOffset(sample, -sceneryOffset, projectedSceneryLeft);
+    const hasRight = projectPathOffset(sample, sceneryOffset, projectedSceneryRight);
 
-    if (hasLeft && projectedSceneryLeft.y > horizonY() - 30) {
+    if (
+        hasLeft &&
+        projectedSceneryLeft.y > horizonY() - 30 &&
+        projectedSceneryLeft.y < height + 160 &&
+        projectedSceneryLeft.x > -160 &&
+        projectedSceneryLeft.x < width + 160
+    ) {
         drawSceneryProp(
             chunk.scenery,
             chunk.biomeId,
@@ -563,7 +563,13 @@ function drawSceneryChunk(chunk: TrackChunk): void {
         );
     }
 
-    if (hasRight && projectedSceneryRight.y > horizonY() - 30) {
+    if (
+        hasRight &&
+        projectedSceneryRight.y > horizonY() - 30 &&
+        projectedSceneryRight.y < height + 160 &&
+        projectedSceneryRight.x > -160 &&
+        projectedSceneryRight.x < width + 160
+    ) {
         drawSceneryProp(
             chunk.scenery,
             chunk.biomeId,
@@ -657,9 +663,17 @@ function drawRoadAndScenery(): void {
     // geometry is laid down first and nearby geometry correctly occludes it.
     // Within each chunk, paint the road before its roadside props: trees and
     // rocks then remain visible instead of being covered by their own road.
+    const nearestVisibleDistance = renderDistance - 36;
+    const farthestVisibleDistance = renderDistance + MAX_RENDER_DEPTH + 48;
+
     for (let index = world.chunks.length - 1; index >= 0; index -= 1) {
         const chunk = world.chunks[index];
         if (!chunk) continue;
+
+        // Active chunks include a safety buffer behind the player and a long
+        // look-ahead buffer. Skip geometry outside the camera's useful depth.
+        if (chunk.endDistance < nearestVisibleDistance) break;
+        if (chunk.startDistance > farthestVisibleDistance) continue;
 
         drawRoadChunk(chunk);
         drawSceneryChunk(chunk);
@@ -918,14 +932,47 @@ function bindControls(): void {
     window.addEventListener('blur', resetInput);
 }
 
+
+function updateRenderQuality(timestamp: number, frameTimeMs: number): void {
+    qualityFrameTimeTotal += clamp(frameTimeMs, 0, 250);
+    qualityFrameCount += 1;
+
+    if (!qualityWindowStarted) {
+        qualityWindowStarted = true;
+        qualityWindowStart = timestamp;
+        return;
+    }
+
+    if (timestamp - qualityWindowStart < 1500) return;
+
+    const averageFrameTime = qualityFrameCount > 0
+        ? qualityFrameTimeTotal / qualityFrameCount
+        : 1000 / 60;
+    const nextScale = nextRenderScale(renderScale, averageFrameTime);
+
+    qualityWindowStart = timestamp;
+    qualityFrameTimeTotal = 0;
+    qualityFrameCount = 0;
+
+    if (nextScale === renderScale) return;
+
+    renderScale = nextScale;
+    resizeCanvas();
+    console.info(
+        `[render] Adaptive resolution: ${pixelRatio.toFixed(2)}x (average frame ${averageFrameTime.toFixed(1)} ms)`
+    );
+}
+
 function frame(timestamp: number): void {
+    const elapsedMs = lastFrameTime === 0 ? 1000 / 60 : timestamp - lastFrameTime;
     const frameDelta = lastFrameTime === 0
         ? 0
-        : Math.min((timestamp - lastFrameTime) / 1000, MAX_FRAME_DELTA);
+        : Math.min(elapsedMs / 1000, MAX_FRAME_DELTA);
 
     lastFrameTime = timestamp;
 
     if (!document.hidden && gameState.isRunning) {
+        updateRenderQuality(timestamp, elapsedMs);
         accumulator += frameDelta;
         let steps = 0;
 

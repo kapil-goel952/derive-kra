@@ -13,6 +13,8 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "render:test": "node --experimental-strip-types scripts/test-render-interpolation.mjs",
+    "quality:test": "node --experimental-strip-types scripts/test-render-quality.mjs",
+    "scenery:test": "node --experimental-strip-types scripts/test-scenery-layout.mjs",
     "road:test": "node --experimental-strip-types scripts/test-road-projection.mjs",
     "start": "vite preview --open",
     "terrain:test": "node --experimental-strip-types scripts/test-terrain-noise.mjs",
