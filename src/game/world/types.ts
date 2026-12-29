@@ -90,6 +90,10 @@ export interface PathSample {
     x: number;
     z: number;
     heading: number;
+    y?: number;
+    pitch?: number;
+    bank?: number;
+    launchRamp?: boolean;
 }
 
 export interface TrackChunk {
@@ -114,6 +118,9 @@ export interface TrackLocation {
     z: number;
     heading: number;
     distance: number;
+    y?: number;
+    pitch?: number;
+    bank?: number;
 }
 
 export interface TrackProjection extends TrackLocation {
@@ -122,4 +129,5 @@ export interface TrackProjection extends TrackLocation {
     surface: SurfaceType;
     biomeId: BiomeId;
     chunkIndex: number;
+    launchRamp?: boolean;
 }
