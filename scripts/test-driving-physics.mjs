@@ -23,8 +23,11 @@ const spawnSample = {
     pitch: 0,
     bank: 0
 };
+let spawnResetCalled = false;
 const spawnTrack = {
-    reset: () => {},
+    reset: () => {
+        spawnResetCalled = true;
+    },
     sampleAt: (distance) => ({ ...spawnSample, distance })
 };
 const spawnedController = new CarController(spawnTrack, spawnSample);
@@ -32,6 +35,7 @@ assert.equal(spawnedController.state.distance, 42, 'the car should retain its fo
 spawnedController.restart(0x51f15e, 42);
 assert.equal(spawnedController.state.distance, 42, 'R restart should preserve the forward spawn distance');
 assert.equal(spawnedController.state.x, 3, 'R restart should return to the offset spawn position');
+assert.equal(spawnResetCalled, true, 'R restart should reset the track generator');
 
 const parkedCar = createCarState(0, 0, 0);
 assert.equal(parkedCar.speedMph, 0, 'a new run must start stationary');
