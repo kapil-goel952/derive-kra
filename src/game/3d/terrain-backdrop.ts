@@ -27,6 +27,7 @@ export class TerrainBackdrop {
         this.root = new pc.Entity('FollowTerrainBackdrop');
         this.mesh = new pc.Mesh(app.graphicsDevice);
         this.material = createMaterial(new pc.Color(0.35, 0.45, 0.32));
+        this.updateGeometry(0, 0, 7);
 
         const surface = new pc.Entity('HorizonTerrainSurface');
         surface.addComponent('render', {
