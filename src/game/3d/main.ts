@@ -4,6 +4,7 @@ import { GameState } from './core/game-state';
 import { TrackWorld } from './world/track-world';
 import { createCarState, evaluateRoadBoundary, updateCarPhysics } from './vehicle/arcade-physics';
 import type { DrivingInput } from './vehicle/arcade-physics';
+import { createMapReadyMaterial } from './pbr-materials';
 import type { PathSample, TrackChunk } from './world/types';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#application-canvas');
@@ -74,13 +75,7 @@ fill.setLocalPosition(0, 35, 0);
 root.addChild(fill);
 
 function material(color: pc.Color, roughness = 0.85, metalness = 0): pc.StandardMaterial {
-    const result = new pc.StandardMaterial();
-    result.diffuse = color;
-    result.useMetalness = true;
-    result.metalness = metalness;
-    result.gloss = 1 - roughness;
-    result.update();
-    return result;
+    return createMapReadyMaterial(color, roughness, metalness);
 }
 
 const asphalt = material(new pc.Color(0.105, 0.12, 0.14), 0.92);
