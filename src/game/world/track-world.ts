@@ -111,7 +111,11 @@ export class TrackWorld {
             heading: Math.atan2(
                 Math.sin(start.heading + headingDelta * ratio),
                 Math.cos(start.heading + headingDelta * ratio)
-            )
+            ),
+            y: (start.y ?? 0) + ((end.y ?? 0) - (start.y ?? 0)) * ratio,
+            pitch: (start.pitch ?? 0) + ((end.pitch ?? 0) - (start.pitch ?? 0)) * ratio,
+            bank: (start.bank ?? 0) + ((end.bank ?? 0) - (start.bank ?? 0)) * ratio,
+            launchRamp: start.launchRamp === true || end.launchRamp === true
         };
     }
 
@@ -171,7 +175,11 @@ export class TrackWorld {
                     roadHalfWidth: chunk.roadHalfWidth,
                     surface: chunk.surface,
                     biomeId: chunk.biomeId,
-                    chunkIndex: chunk.index
+                    chunkIndex: chunk.index,
+                    y: (start.y ?? 0) + ((end.y ?? 0) - (start.y ?? 0)) * progress,
+                    pitch: (start.pitch ?? 0) + ((end.pitch ?? 0) - (start.pitch ?? 0)) * progress,
+                    bank: (start.bank ?? 0) + ((end.bank ?? 0) - (start.bank ?? 0)) * progress,
+                    launchRamp: start.launchRamp === true || end.launchRamp === true
                 };
             }
         }
