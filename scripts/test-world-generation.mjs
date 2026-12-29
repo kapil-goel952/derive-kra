@@ -23,6 +23,9 @@ function generateSequence(seed, count) {
             const point = chunk.points[pointIndex];
 
             assert.ok(Number.isFinite(point.x));
+            assert.ok(Number.isFinite(point.y), '3D sample elevation should be finite');
+            assert.ok(Number.isFinite(point.pitch), '3D sample pitch should be finite');
+            assert.ok(Number.isFinite(point.bank), '3D sample banking should be finite');
             assert.ok(Number.isFinite(point.z));
             assert.ok(Number.isFinite(point.distance));
             assert.ok(Number.isFinite(point.heading));
@@ -80,22 +83,30 @@ assert.deepEqual(
 );
 
 const trackPieces = getAllTrackPieces();
-assert.equal(trackPieces.length, 20, 'initial library should contain 20 patterns');
+assert.equal(trackPieces.length, 26, 'track library should contain 26 patterns including left/right hairpins');
 
 for (const biomeId of BIOME_IDS) {
     assert.equal(
         trackPieces.filter((piece) => piece.biomeId === biomeId).length,
-        5,
+        biomeId === 'desert' || biomeId === 'jungle' || biomeId === 'mountain' ? 7 : 5,
         `${biomeId} should contain five track patterns`
     );
 }
 
 const world = new TrackWorld(seed);
+let sawElevationChange = false;
+let sawLaunchRamp = false;
 
 for (let distance = 0; distance <= 50000; distance += 70) {
+    const sample = world.sampleAt(distance);
+    if (sample && Math.abs(sample.pitch ?? 0) > 0.08) sawElevationChange = true;
+    if (sample?.launchRamp) sawLaunchRamp = true;
     world.update(distance);
     assert.ok(world.activeChunkCount <= 18, 'active chunk count must remain bounded');
     assert.ok(world.sampleAt(distance), 'the active world must cover the player distance');
 }
 
-console.log('Procedural world tests passed: deterministic seed, four biomes, 20 patterns, smooth seams and bounded chunk streaming.');
+assert.ok(sawElevationChange, 'the endless track should generate hills and slopes');
+assert.ok(sawLaunchRamp, 'the endless track should generate launch ramps');
+
+console.log('Procedural world tests passed: deterministic seed, four biomes, 26 patterns, 3D elevation, ramps, smooth seams and bounded chunk streaming.');
