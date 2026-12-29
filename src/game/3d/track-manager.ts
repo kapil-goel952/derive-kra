@@ -30,7 +30,7 @@ export class TrackManager {
     ): void {
         this.world.update(playerDistance);
         const backdropPalette = this.biomeManager.getPaletteAt(this.world, playerDistance);
-        this.terrainBackdrop.update(playerX, playerZ, groundY, backdropPalette);
+        this.terrainBackdrop.update(playerX, playerZ, groundY, backdropPalette, this.world);
         const activeIndices = new Set<number>();
 
         for (const chunk of this.world.chunks) {
