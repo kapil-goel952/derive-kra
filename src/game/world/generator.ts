@@ -243,7 +243,7 @@ export class TrackGenerator {
                 -0.32,
                 Math.min(
                     0.32,
-                    piece.exitAngle * 0.55 * Math.sin(Math.PI * t) + headingChange * 5
+                    (piece.exitAngle * 0.55 + headingChange * 5) * Math.sin(Math.PI * t)
                 )
             );
             const smoothHeight = t * t * (3 - 2 * t);
