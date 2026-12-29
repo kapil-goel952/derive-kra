@@ -76,11 +76,10 @@ export class CameraRig {
         // vehicle near the screen centre while the scenery turns naturally around it.
         const forwardX = Math.sin(this.pose.heading);
         const forwardZ = Math.cos(this.pose.heading);
-        const speedMetresPerSecond = speedMph * 0.44704;
-        const cameraTargetDistance = Math.max(
-            2.5,
-            this.pose.followDistance - speedMetresPerSecond / positionResponse
-        );
+        // Keep chase distance constant. The previous speed-based distance
+        // compression changed the car's projected height as it accelerated,
+        // which looked like suspension bounce/vertical bob.
+        const cameraTargetDistance = this.pose.followDistance;
         const targetX = carX - forwardX * cameraTargetDistance;
         const targetZ = carZ - forwardZ * cameraTargetDistance;
         const positionBlend = 1 - Math.exp(-positionResponse * dt);
