@@ -1,10 +1,9 @@
 import {
     createCarState,
     evaluateRoadBoundary,
-    updateCarPhysics,
-    type CarState,
-    type DrivingInput
+    updateCarPhysics
 } from '../vehicle/arcade-physics';
+import type { CarState, DrivingInput } from '../vehicle/arcade-physics';
 
 import type { PathSample, TrackProjection } from '../world/types';
 
