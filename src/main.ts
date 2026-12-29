@@ -3,6 +3,7 @@ import type { CameraMode } from './game/camera';
 import { CameraRig } from './game/camera-rig';
 import { drawCockpit, drawPlayerCar } from './game/car';
 import { GameState } from './game/core/game-state';
+import { initRoughnessLightingLab } from './game/rendering/roughness-lighting-lab';
 import { getChaseCarScreenY } from './game/rendering/car-screen-layout';
 import { interpolateWorldVehicleState } from './game/rendering/interpolation';
 import type { WorldVehicleRenderState } from './game/rendering/interpolation';
@@ -185,6 +186,7 @@ const projectedCar: ScreenPoint = { x: 0, y: 0, perspective: 1 };
 const projectedSceneryLeft: ScreenPoint = { x: 0, y: 0, perspective: 1 };
 const projectedSceneryRight: ScreenPoint = { x: 0, y: 0, perspective: 1 };
 const terrainNoisePatterns = new Map<BiomeId, CanvasPattern>();
+let cleanupRoughnessLightingLab: (() => void) | null = null;
 
 function syncVehicleRenderPose(): void {
     previousVehiclePose.x = car.x;
@@ -1089,6 +1091,7 @@ function start(): void {
     refreshPlayerProjection();
     cameraRig.reset(car.x, car.z, car.worldHeading, 'chase');
     bindControls();
+    cleanupRoughnessLightingLab = initRoughnessLightingLab();
     setCameraMode('chase');
     window.addEventListener('resize', resizeCanvas);
     animationFrame = window.requestAnimationFrame(frame);
@@ -1096,6 +1099,8 @@ function start(): void {
 
 function stop(): void {
     window.cancelAnimationFrame(animationFrame);
+    cleanupRoughnessLightingLab?.();
+    cleanupRoughnessLightingLab = null;
     window.removeEventListener('resize', resizeCanvas);
     window.removeEventListener('keydown', handleKeyDown);
     window.removeEventListener('keyup', handleKeyUp);

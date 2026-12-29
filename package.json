@@ -12,6 +12,7 @@
     "fmt:fix": "prettier --write .",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
+    "lighting:test": "node --experimental-strip-types scripts/test-lit-sprite-renderer.mjs",
     "polish:test": "node --experimental-strip-types scripts/test-render-polish.mjs",
     "quality:test": "node --experimental-strip-types scripts/test-render-quality.mjs",
     "render:test": "node --experimental-strip-types scripts/test-render-interpolation.mjs",

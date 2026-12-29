@@ -38,6 +38,9 @@ jobs:
             - name: Test vehicle physics
               run: npm run driving:test
 
+            - name: Test lit-sprite normal and roughness materials
+              run: npm run lighting:test
+
             - name: Test render interpolation
               run: npm run render:test
 
