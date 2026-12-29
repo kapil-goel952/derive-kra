@@ -161,7 +161,7 @@ function createRibbonMesh(points: readonly PathSample[], halfWidth: number): pc.
 
         if (i < points.length - 1) {
             const vertex = i * 2;
-            indices.push(vertex, vertex + 1, vertex + 2, vertex + 1, vertex + 3, vertex + 2);
+            indices.push(vertex, vertex + 2, vertex + 1, vertex + 1, vertex + 2, vertex + 3);
         }
     }
 
