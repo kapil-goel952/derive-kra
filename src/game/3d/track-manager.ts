@@ -1,8 +1,11 @@
-import * as pc from 'playcanvas';
+import type * as pc from 'playcanvas';
+
 import { TrackWorld } from '../world/track-world';
 import type { PathSample, TrackProjection } from '../world/types';
+
 import { BiomeManager } from './biome-manager';
-import { TilePool, type TrackTile } from './tile-pool';
+import { TilePool } from './tile-pool';
+import type { TrackTile } from './tile-pool';
 
 export class TrackManager {
     private readonly world: TrackWorld;
