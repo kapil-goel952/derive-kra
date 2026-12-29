@@ -109,7 +109,7 @@ export class TilePool {
         if (this.freeTiles.length < this.capacity) this.freeTiles.push(tile);
     }
 
-    updatePalette(tile: TrackTile, palette: { ground: pc.Color; road: pc.Color; rail: pc.Color }): void {
+    updatePalette(tile: TrackTile, palette: { road: pc.Color; rail: pc.Color }): void {
         tile.materials.road.diffuse.copy(palette.road);
         tile.materials.rail.diffuse.copy(palette.rail);
         tile.materials.road.update();
