@@ -136,6 +136,8 @@ export function initRoughnessLightingLab(): () => void {
         return () => undefined;
     }
 
+    const stageCanvas = stage;
+    const lightMarker = marker;
     let renderer: LitSpriteRenderer | null = null;
 
     try {
@@ -215,8 +217,8 @@ export function initRoughnessLightingLab(): () => void {
     function updateLightMarker(): void {
         const x = STAGE_SPRITE_RECT.x + light.x / MATERIAL_SIZE * STAGE_SPRITE_RECT.width;
         const y = STAGE_SPRITE_RECT.y + light.y / MATERIAL_SIZE * STAGE_SPRITE_RECT.height;
-        marker.style.left = `${x / stage.width * 100}%`;
-        marker.style.top = `${y / stage.height * 100}%`;
+        lightMarker.style.left = `${x / stageCanvas.width * 100}%`;
+        lightMarker.style.top = `${y / stageCanvas.height * 100}%`;
     }
 
     const onPointerDown = (event: PointerEvent): void => {
