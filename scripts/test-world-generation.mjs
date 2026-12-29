@@ -50,6 +50,18 @@ function generateSequence(seed, count) {
                 Math.abs(entry.distance - previousEnd.distance) < 1e-7,
                 'chunk distance seam is discontinuous'
             );
+            assert.ok(
+                Math.abs((entry.y ?? 0) - (previousEnd.y ?? 0)) < 1e-7,
+                'chunk elevation seam is discontinuous'
+            );
+            assert.ok(
+                Math.abs((entry.pitch ?? 0) - (previousEnd.pitch ?? 0)) < 1e-7,
+                'chunk slope seam is discontinuous'
+            );
+            assert.ok(
+                Math.abs((entry.bank ?? 0) - (previousEnd.bank ?? 0)) < 1e-7,
+                'chunk banking seam is discontinuous'
+            );
         }
 
         previousEnd = chunk.points[chunk.points.length - 1];
