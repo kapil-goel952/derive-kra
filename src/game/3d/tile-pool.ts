@@ -69,16 +69,19 @@ function kindHeight(kind: PropKind): number {
 }
 
 export class TilePool {
+    private readonly app: pc.Application;
+    private readonly parent: pc.Entity;
+    private readonly capacity: number;
     private readonly freeTiles: TrackTile[] = [];
     private readonly freeProps = new Map<PropKind, pc.Entity[]>();
     private readonly propMaterials = new Map<PropKind, pc.StandardMaterial>();
     private readonly activeTiles = new Set<TrackTile>();
 
-    constructor(
-        private readonly app: pc.Application,
-        private readonly parent: pc.Entity,
-        private readonly capacity = MAX_TILES
-    ) {}
+    constructor(app: pc.Application, parent: pc.Entity, capacity = MAX_TILES) {
+        this.app = app;
+        this.parent = parent;
+        this.capacity = capacity;
+    }
 
     acquire(chunk: TrackChunk): TrackTile {
         const tile = this.freeTiles.pop() ?? this.createTile();
