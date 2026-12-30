@@ -205,7 +205,11 @@ void Renderer::draw(world::TrackWorld& track,const physics::CarController& car,
         biome.previous==world::BiomeId::Mountain?8.0:7.0;
     const double amplitude=biome.hasPrevious?
         previousAmplitude+(targetAmplitude-previousAmplitude)*biome.progress:targetAmplitude;
-    terrainBackdrop_.update(car.state.x,car.state.z,car.height,amplitude,biome.current,track);
+    world::PathSample playerSample{};
+    const double roadGroundY=track.sampleAt(car.state.distance,playerSample)
+        ? playerSample.position.y
+        : car.height+0.325;
+    terrainBackdrop_.update(car.state.x,car.state.z,roadGroundY,amplitude,biome.current,track);
     if(terrainRevision_!=terrainBackdrop_.revision()) {
         terrainGpu_.upload(terrainBackdrop_.mesh().vertices,terrainBackdrop_.mesh().indices);
         terrainRevision_=terrainBackdrop_.revision();
