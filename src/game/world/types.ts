@@ -96,6 +96,40 @@ export interface PathSample {
     launchRamp?: boolean;
 }
 
+/**
+ * Surface data is baked when a track chunk is generated/recycled. Runtime
+ * road queries interpolate these immutable values instead of rebuilding
+ * segment geometry or recalculating normals in the physics loop.
+ */
+export interface TrackSurfaceSegment {
+    readonly chunkIndex: number;
+    readonly biomeId: BiomeId;
+    readonly surface: SurfaceType;
+    readonly roadHalfWidth: number;
+    readonly launchRamp: boolean;
+    readonly startDistance: number;
+    readonly distanceSpan: number;
+    readonly startX: number;
+    readonly startZ: number;
+    readonly deltaX: number;
+    readonly deltaZ: number;
+    readonly inverseLengthSquared: number;
+    readonly startY: number;
+    readonly deltaY: number;
+    readonly startHeading: number;
+    readonly headingDelta: number;
+    readonly startPitch: number;
+    readonly deltaPitch: number;
+    readonly startBank: number;
+    readonly deltaBank: number;
+    readonly startNormalX: number;
+    readonly startNormalY: number;
+    readonly startNormalZ: number;
+    readonly deltaNormalX: number;
+    readonly deltaNormalY: number;
+    readonly deltaNormalZ: number;
+}
+
 export interface TrackChunk {
     index: number;
     biomeId: BiomeId;
@@ -112,6 +146,7 @@ export interface TrackChunk {
     endDistance: number;
     seed: number;
     points: PathSample[];
+    surfaceSegments: TrackSurfaceSegment[];
 }
 
 export interface TrackLocation {
@@ -125,6 +160,9 @@ export interface TrackLocation {
 }
 
 export interface TrackProjection extends TrackLocation {
+    normalX: number;
+    normalY: number;
+    normalZ: number;
     lateralOffset: number;
     roadHalfWidth: number;
     surface: SurfaceType;

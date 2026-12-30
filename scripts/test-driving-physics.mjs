@@ -143,4 +143,94 @@ for (const speedMph of [0, 105]) {
     );
 }
 
-console.log('Driving tests passed: stationary start, explicit throttle, braking/coasting, controlled steering, off-road boundaries and stable chase-camera follow.');
+
+function createStraightSlopeTrack(slope) {
+    return {
+        reset() {},
+        sampleAt(distance) {
+            return {
+                distance,
+                x: 0,
+                z: distance,
+                heading: 0,
+                y: slope * distance,
+                pitch: Math.atan(slope),
+                bank: 0
+            };
+        },
+        projectPosition(x, z) {
+            const pitch = Math.atan(slope);
+            return {
+                x: 0,
+                z,
+                heading: 0,
+                distance: z,
+                y: slope * z,
+                pitch,
+                bank: 0,
+                normalX: 0,
+                normalY: Math.cos(pitch),
+                normalZ: -Math.sin(pitch),
+                lateralOffset: x,
+                roadHalfWidth: 7.6,
+                surface: 'asphalt',
+                biomeId: 'mountain',
+                chunkIndex: 0,
+                launchRamp: false
+            };
+        }
+    };
+}
+
+for (const slope of [0.42, -0.42]) {
+    const slopeTrack = createStraightSlopeTrack(slope);
+    const slopeStart = slopeTrack.sampleAt(0);
+    const slopeController = new CarController(slopeTrack, slopeStart);
+    slopeController.state.speedMph = 145;
+
+    const slopeResult = slopeController.update(
+        { steer: 0, throttle: false, brake: false },
+        0.05
+    );
+    const roadY = slope * slopeController.state.z;
+
+    assert.equal(slopeResult.crashed, false, 'steep road slopes must not trigger off-road recovery');
+    assert.ok(
+        Math.abs(slopeController.height + 0.325 - roadY) < 0.04,
+        'sub-stepped ground contact must keep the chassis bottom on the road on uphill and downhill slopes'
+    );
+    assert.ok(
+        Math.abs(slopeController.pitch - Math.atan(slope)) < 0.04,
+        'car pitch should align smoothly to the precomputed road surface normal'
+    );
+}
+
+const airborneTrack = createStraightSlopeTrack(0.08);
+const airborneController = new CarController(airborneTrack, airborneTrack.sampleAt(0));
+airborneController.state.speedMph = 105;
+airborneController.airborne = true;
+airborneController.height = 3;
+airborneController.verticalVelocity = -120;
+const landingResult = airborneController.update(
+    { steer: 0, throttle: false, brake: false },
+    0.05
+);
+const landingRoadY = 0.08 * airborneController.state.z;
+assert.equal(landingResult.crashed, false, 'vertical landing contact must not count as an off-road crash');
+assert.equal(airborneController.airborne, false, 'the chassis should settle when it reaches the road');
+assert.equal(airborneController.verticalVelocity, 0, 'downward velocity should be cleared at contact');
+assert.ok(
+    Math.abs(airborneController.height + 0.325 - landingRoadY) < 0.04,
+    'landing should clamp the car body to the road surface without penetration'
+);
+
+const lateralTrack = createStraightSlopeTrack(0.2);
+const lateralController = new CarController(lateralTrack, lateralTrack.sampleAt(0));
+lateralController.state.x = 20;
+const lateralResult = lateralController.update(
+    { steer: 0, throttle: false, brake: false },
+    1 / 120
+);
+assert.equal(lateralResult.crashed, true, 'only a lateral departure beyond the road boundary should crash');
+
+console.log('Driving tests passed: steering, cached surface projections, sub-stepped uphill/downhill contact, anti-tunnelling landing, lateral-only off-road recovery and stable chase-camera follow.');

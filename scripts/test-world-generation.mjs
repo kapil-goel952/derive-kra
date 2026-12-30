@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 
 import { easeBiomeProgress } from '../src/game/3d/biome-manager.ts';
+import { terrainBackdropNeedsRebuild } from '../src/game/3d/terrain-backdrop.ts';
 import {
     projectChunkPosition,
     ROAD_CLEARANCE,
@@ -25,7 +26,21 @@ function generateSequence(seed, count) {
         generator.generateNextChunk(chunk);
 
         assert.ok(chunk.points.length >= 8, `chunk ${index} has too few path samples`);
+        assert.ok(chunk.surfaceSegments.length >= 7, `chunk ${index} has no baked road surface cache`);
         assert.ok(chunk.endDistance > chunk.startDistance, `chunk ${index} has no length`);
+
+        for (const segment of chunk.surfaceSegments) {
+            assert.ok(Number.isFinite(segment.startY));
+            assert.ok(Number.isFinite(segment.deltaY));
+            assert.ok(Number.isFinite(segment.startPitch));
+            assert.ok(Number.isFinite(segment.startBank));
+            const normalLength = Math.hypot(
+                segment.startNormalX,
+                segment.startNormalY,
+                segment.startNormalZ
+            );
+            assert.ok(Math.abs(normalLength - 1) < 1e-6, 'baked road normals should be normalized');
+        }
 
         for (let pointIndex = 0; pointIndex < chunk.points.length; pointIndex += 1) {
             const point = chunk.points[pointIndex];
@@ -95,6 +110,22 @@ function generateSequence(seed, count) {
 
     return chunks;
 }
+
+assert.equal(
+    terrainBackdropNeedsRebuild(0, 0, 0, 6, 10, 0, 0.35, 6),
+    false,
+    'small slope-height changes must not rebuild the full horizon terrain mesh'
+);
+assert.equal(
+    terrainBackdropNeedsRebuild(0, 0, 0, 6, 10, 0, 2.5, 6),
+    true,
+    'large elevation changes should refresh cached terrain geometry'
+);
+assert.equal(
+    terrainBackdropNeedsRebuild(0, 0, 0, 6, 45, 0, 0, 6),
+    true,
+    'terrain geometry should recenter after the player moves beyond its cache radius'
+);
 
 const seed = 0x00c0ffee;
 const firstRun = generateSequence(seed, 120);
@@ -226,6 +257,15 @@ let sawLaunchRamp = false;
 
 for (let distance = 0; distance <= 50000; distance += 70) {
     const sample = world.sampleAt(distance);
+    if (sample) {
+        const cachedProjection = world.projectPosition(sample.x, sample.z, distance);
+        assert.ok(cachedProjection, 'spatially indexed road projection should find the active segment');
+        assert.ok(Number.isFinite(cachedProjection.normalY));
+        assert.ok(
+            Math.abs((cachedProjection.y ?? 0) - (sample.y ?? 0)) < 0.8,
+            'cached projection should preserve interpolated road elevation'
+        );
+    }
     if (sample && Math.abs(sample.pitch ?? 0) > 0.08) sawElevationChange = true;
     if (sample?.launchRamp) sawLaunchRamp = true;
     world.update(distance);
@@ -236,4 +276,4 @@ for (let distance = 0; distance <= 50000; distance += 70) {
 assert.ok(sawElevationChange, 'the endless track should generate hills and slopes');
 assert.ok(sawLaunchRamp, 'the endless track should generate launch ramps');
 
-console.log('Procedural world tests passed: deterministic seed, four biomes, 34 patterns, sharp left/right corners, 3D elevation, ramps, smooth seams and bounded chunk streaming.');
+console.log('Procedural world tests passed: deterministic seed, cached slope/normal data, spatial road projection, debounced terrain rebuilds, four biomes, sharp turns, elevation, ramps, smooth seams and bounded chunk streaming.');

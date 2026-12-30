@@ -1,6 +1,12 @@
 import { BIOMES, BIOME_IDS } from './biomes.ts';
 import { deriveSeed, SeededRandom } from './random.ts';
-import type { BiomeId, PathSample, TrackChunk, TrackPieceDefinition } from './types.ts';
+import type {
+    BiomeId,
+    PathSample,
+    TrackChunk,
+    TrackPieceDefinition,
+    TrackSurfaceSegment
+} from './types.ts';
 
 const SAMPLE_COUNT = 16;
 const TRANSITION_REGION_SALT = 0x6b8b4567;
@@ -8,6 +14,72 @@ const PIECE_STREAM_SALT = 0x02e5be93;
 
 function normalizeAngle(angle: number): number {
     return Math.atan2(Math.sin(angle), Math.cos(angle));
+}
+
+function surfaceNormal(heading: number, pitch: number, bank: number): [number, number, number] {
+    const sinHeading = Math.sin(heading);
+    const cosHeading = Math.cos(heading);
+    const sinPitch = Math.sin(pitch);
+    const cosPitch = Math.cos(pitch);
+    const sinBank = Math.sin(bank);
+    const cosBank = Math.cos(bank);
+
+    const x = -sinHeading * sinPitch * cosBank - cosHeading * sinBank;
+    const y = cosPitch * cosBank;
+    const z = -cosHeading * sinPitch * cosBank + sinHeading * sinBank;
+    const length = Math.hypot(x, y, z) || 1;
+
+    return [x / length, y / length, z / length];
+}
+
+function buildSurfaceSegments(chunk: TrackChunk): void {
+    chunk.surfaceSegments.length = 0;
+
+    for (let index = 0; index < chunk.points.length - 1; index += 1) {
+        const start = chunk.points[index];
+        const end = chunk.points[index + 1];
+        const deltaX = end.x - start.x;
+        const deltaZ = end.z - start.z;
+        const lengthSquared = deltaX * deltaX + deltaZ * deltaZ;
+        if (lengthSquared <= 0.0001) continue;
+
+        const startPitch = start.pitch ?? 0;
+        const endPitch = end.pitch ?? startPitch;
+        const startBank = start.bank ?? 0;
+        const endBank = end.bank ?? startBank;
+        const startNormal = surfaceNormal(start.heading, startPitch, startBank);
+        const endNormal = surfaceNormal(end.heading, endPitch, endBank);
+
+        const segment: TrackSurfaceSegment = {
+            chunkIndex: chunk.index,
+            biomeId: chunk.biomeId,
+            surface: chunk.surface,
+            roadHalfWidth: chunk.roadHalfWidth,
+            launchRamp: start.launchRamp === true || end.launchRamp === true,
+            startDistance: start.distance,
+            distanceSpan: end.distance - start.distance,
+            startX: start.x,
+            startZ: start.z,
+            deltaX,
+            deltaZ,
+            inverseLengthSquared: 1 / lengthSquared,
+            startY: start.y ?? 0,
+            deltaY: (end.y ?? 0) - (start.y ?? 0),
+            startHeading: start.heading,
+            headingDelta: normalizeAngle(end.heading - start.heading),
+            startPitch,
+            deltaPitch: endPitch - startPitch,
+            startBank,
+            deltaBank: endBank - startBank,
+            startNormalX: startNormal[0],
+            startNormalY: startNormal[1],
+            startNormalZ: startNormal[2],
+            deltaNormalX: endNormal[0] - startNormal[0],
+            deltaNormalY: endNormal[1] - startNormal[1],
+            deltaNormalZ: endNormal[2] - startNormal[2]
+        };
+        chunk.surfaceSegments.push(segment);
+    }
 }
 
 function emptyChunk(): TrackChunk {
@@ -25,7 +97,8 @@ function emptyChunk(): TrackChunk {
         startDistance: 0,
         endDistance: 0,
         seed: 0,
-        points: []
+        points: [],
+        surfaceSegments: []
     };
 }
 
@@ -117,6 +190,7 @@ export class TrackGenerator {
         chunk.roadHalfWidth = piece.roadHalfWidth;
         chunk.turnAngle = piece.exitAngle;
         chunk.seed = deriveSeed(this.worldSeed, this.nextChunkIndex + 0x1f123bb5);
+        buildSurfaceSegments(chunk);
 
         this.lastPieceId = piece.id;
         if (Math.abs(piece.exitAngle) > 0.04) {

@@ -8,7 +8,8 @@ import { terrainSurfaceHeightAt } from './terrain-height';
 const GRID_SEGMENTS = 112;
 const TERRAIN_RADIUS = 900;
 const GRID_DISTRIBUTION_STRENGTH = 3.6;
-const RECENTER_DISTANCE = 36;
+const RECENTER_DISTANCE = 44;
+const ELEVATION_REBUILD_THRESHOLD = 2.5;
 
 function createMaterial(color: pc.Color): pc.StandardMaterial {
     const material = new pc.StandardMaterial();
@@ -53,14 +54,22 @@ export class TerrainBackdrop {
         palette: BiomePalette,
         world: TrackWorld
     ): void {
-        const moved = !Number.isFinite(this.lastX) ||
-            Math.hypot(centerX - this.lastX, centerZ - this.lastZ) >= RECENTER_DISTANCE;
-        const elevationChanged = !Number.isFinite(this.lastY) ||
-            Math.abs(groundY - this.lastY) >= 0.35;
-        const terrainChanged = !Number.isFinite(this.lastAmplitude) ||
-            Math.abs(palette.terrainAmplitude - this.lastAmplitude) >= 0.12;
+        // Rebuilding the full 112x112 horizon mesh for 0.35m height changes
+        // caused severe frame spikes on slopes. Rebuild only when the terrain
+        // cache has moved, the road elevation has changed materially, or the
+        // biome terrain amplitude changed.
+        const rebuild = terrainBackdropNeedsRebuild(
+            this.lastX,
+            this.lastZ,
+            this.lastY,
+            this.lastAmplitude,
+            centerX,
+            centerZ,
+            groundY,
+            palette.terrainAmplitude
+        );
 
-        if (moved || elevationChanged || terrainChanged) {
+        if (rebuild) {
             this.updateGeometry(centerX, centerZ, groundY, palette.terrainAmplitude, world);
             this.root.setPosition(centerX, groundY, centerZ);
             this.lastX = centerX;
