@@ -24,7 +24,7 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ~~~
 
-Run the executable from the repository root so the current shader path resolves:
+The build copies the shader directory beside the build tree, so run the executable with:
 
 ~~~powershell
 .\build\Release\endless_drive.exe
@@ -45,6 +45,16 @@ Touch input maps four lower-screen regions to left, right, throttle and brake.
 
 The native branch currently has the C++20 world generator, all 34 track-piece patterns, four biome definitions, Bezier/sway curves, elevation and bank profiles, baked surface segments, spatial-hash road projection, bounded chunk recycling, deterministic tileable terrain noise, road-clearance maths, 120 Hz vehicle physics, and pooled CPU track/prop meshes.
 
-The SDL3/OpenGL desktop renderer and fixed-step application loop are being integrated now. Android Activity/Gradle packaging and an APK build are a later platform milestone; an Android toolchain is not configured in the current build environment.
+The SDL3/OpenGL desktop renderer, directional lighting, procedural surface-grain shader, chase camera, speed HUD, touch input path and fixed-step application loop are now present on this branch. The first Windows/Linux native CI build is still pending, so the executable is not yet certified. Android Activity/Gradle packaging and an APK build remain a later platform milestone; an Android toolchain is not configured in the current build environment.
 
 The native core tests cover seeded generation, biome coverage, chunk seams, projection, bounded chunk count, periodic noise, terrain clearance, acceleration, steering and off-road limits. A passing core suite is not a substitute for measuring 60 FPS on target hardware.
+
+
+## Package a portable Windows build
+
+After the native build and tests succeed, stage the executable and shader assets together:
+
+~~~powershell
+cmake --install build --config Release --prefix dist
+.\dist\endless_drive.exe
+~~~

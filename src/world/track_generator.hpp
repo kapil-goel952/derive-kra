@@ -9,6 +9,7 @@ class TrackGenerator {
 public:
     explicit TrackGenerator(std::uint32_t seed);
     [[nodiscard]] TrackChunk generateNextChunk();
+    void generateNextChunk(TrackChunk& output);
 
 private:
     [[nodiscard]] int chooseRegionLength();

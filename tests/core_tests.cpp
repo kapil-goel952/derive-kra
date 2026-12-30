@@ -30,6 +30,17 @@ int main() {
     assert(visited.size()==4U);
     assert(world::allTrackPieces().size()==34U);
 
+    world::TrackGenerator poolGenerator(0x12345678U);
+    world::TrackChunk reusableChunk;
+    poolGenerator.generateNextChunk(reusableChunk);
+    const auto pointCapacity=reusableChunk.points.capacity();
+    const auto segmentCapacity=reusableChunk.surfaceSegments.capacity();
+    for(int index=0;index<24;++index) {
+        poolGenerator.generateNextChunk(reusableChunk);
+        assert(reusableChunk.points.capacity()==pointCapacity);
+        assert(reusableChunk.surfaceSegments.capacity()==segmentCapacity);
+    }
+
     world::TrackGenerator seamGenerator(12345U);
     const auto firstChunk=seamGenerator.generateNextChunk();
     const auto secondChunk=seamGenerator.generateNextChunk();

@@ -80,7 +80,7 @@ void TrackWorld::update(double playerDistance) {
     const double targetDistance = playerDistance + kInitialLookAhead;
     while (activeChunks_.empty() || activeChunks_.back()->endDistance < targetDistance) {
         auto chunk = acquire();
-        *chunk = generator_.generateNextChunk();
+        generator_.generateNextChunk(*chunk);
         indexChunk(*chunk);
         activeChunks_.push_back(std::move(chunk));
     }

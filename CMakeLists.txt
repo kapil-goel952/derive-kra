@@ -53,6 +53,11 @@ else()
 endif()
 
 if(RACING_BUILD_GAME)
+    # Copy runtime shader assets beside the build tree so the executable does
+    # not depend on the original repository checkout.
+    file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders"
+         DESTINATION "${CMAKE_CURRENT_BINARY_DIR}")
+
     if(NOT RACING_FETCH_DEPENDENCIES)
         find_package(SDL3 CONFIG REQUIRED)
         find_package(Glad CONFIG REQUIRED)
@@ -104,13 +109,14 @@ if(RACING_BUILD_GAME)
         endif()
         target_include_directories(endless_drive PRIVATE src)
         target_link_libraries(endless_drive PRIVATE racing_core SDL3::SDL3 racing_glad glm::glm OpenGL::GL)
-        target_compile_definitions(endless_drive PRIVATE RACING_SHADER_DIR="${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders")
+        target_compile_definitions(endless_drive PRIVATE RACING_SHADER_DIR="${CMAKE_CURRENT_BINARY_DIR}/shaders")
         if(MSVC)
             target_compile_options(endless_drive PRIVATE /W4 /permissive- /EHsc)
         else()
             target_compile_options(endless_drive PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
         endif()
         install(TARGETS endless_drive RUNTIME DESTINATION .)
+        install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders" DESTINATION .)
     endif()
 endif()
 

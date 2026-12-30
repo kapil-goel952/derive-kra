@@ -66,6 +66,11 @@ double TrackGenerator::adjustedWeight(
 
 TrackChunk TrackGenerator::generateNextChunk() {
     TrackChunk chunk;
+    generateNextChunk(chunk);
+    return chunk;
+}
+
+void TrackGenerator::generateNextChunk(TrackChunk& chunk) {
     BiomeId previous = currentBiome_;
     const bool transitioned = advanceBiomeRegion(previous);
     const auto& biome = biomeDefinition(currentBiome_);
@@ -107,7 +112,6 @@ TrackChunk TrackGenerator::generateNextChunk() {
         ? ((piece.exitAngle > 0.0) - (piece.exitAngle < 0.0)) : 0;
     ++piecesInRegion_;
     ++nextChunkIndex_;
-    return chunk;
 }
 
 void TrackGenerator::buildChunkPath(
