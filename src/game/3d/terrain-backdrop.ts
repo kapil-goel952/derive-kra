@@ -84,14 +84,15 @@ export class TerrainBackdrop {
         // active track when it was built. A climbing or descending car does
         // not invalidate that world-space data; only recentering or a large
         // biome terrain-amplitude change requires another mesh build.
-        const rebuild = terrainBackdropNeedsRebuild(
-            this.lastX,
-            this.lastZ,
-            this.lastAmplitude,
-            centerX,
-            centerZ,
-            palette.terrainAmplitude
-        );
+        const rebuild = this.noiseBiomeId !== palette.noiseBiomeId ||
+            terrainBackdropNeedsRebuild(
+                this.lastX,
+                this.lastZ,
+                this.lastAmplitude,
+                centerX,
+                centerZ,
+                palette.terrainAmplitude
+            );
 
         if (rebuild) {
             this.updateGeometry(
