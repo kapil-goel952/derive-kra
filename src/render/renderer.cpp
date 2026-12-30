@@ -3,6 +3,8 @@
 #include "world/biomes.hpp"
 #include "world/noise.hpp"
 
+#include <SDL3/SDL.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -20,7 +22,9 @@ namespace {
 #else
     const std::string profile="gl/";
 #endif
-    return std::string(RACING_SHADER_DIR)+"/"+profile+file;
+    const char* executableDirectory=SDL_GetBasePath();
+    const std::string base=executableDirectory!=nullptr?executableDirectory:"./";
+    return base+"shaders/"+profile+file;
 }
 
 void appendBox(std::vector<world::SurfaceVertex>& vertices,

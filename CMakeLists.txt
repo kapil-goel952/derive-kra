@@ -53,11 +53,6 @@ else()
 endif()
 
 if(RACING_BUILD_GAME)
-    # Copy runtime shader assets beside the build tree so the executable does
-    # not depend on the original repository checkout.
-    file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders"
-         DESTINATION "${CMAKE_CURRENT_BINARY_DIR}")
-
     if(NOT RACING_FETCH_DEPENDENCIES)
         find_package(SDL3 CONFIG REQUIRED)
         find_package(Glad CONFIG REQUIRED)
@@ -81,7 +76,7 @@ if(RACING_BUILD_GAME)
             src/render/renderer.cpp)
         target_include_directories(main PRIVATE src)
         target_link_libraries(main PRIVATE racing_core SDL3::SDL3 racing_glad glm::glm EGL GLESv3 android log)
-        target_compile_definitions(main PRIVATE RACING_ANDROID=1 RACING_SHADER_DIR="${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders")
+        target_compile_definitions(main PRIVATE RACING_ANDROID=1)
         if(MSVC)
             target_compile_options(main PRIVATE /W4 /permissive- /EHsc)
         else()
@@ -109,7 +104,11 @@ if(RACING_BUILD_GAME)
         endif()
         target_include_directories(endless_drive PRIVATE src)
         target_link_libraries(endless_drive PRIVATE racing_core SDL3::SDL3 racing_glad glm::glm OpenGL::GL)
-        target_compile_definitions(endless_drive PRIVATE RACING_SHADER_DIR="${CMAKE_CURRENT_BINARY_DIR}/shaders")
+        add_custom_command(TARGET endless_drive POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_directory
+                "${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders"
+                "$<TARGET_FILE_DIR:endless_drive>/shaders"
+            COMMENT "Copying runtime GLSL shaders beside endless_drive")
         if(MSVC)
             target_compile_options(endless_drive PRIVATE /W4 /permissive- /EHsc)
         else()
