@@ -4,6 +4,8 @@
 #include "world/random.hpp"
 #include "world/terrain.hpp"
 
+#include <glm/gtc/matrix_transform.hpp>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -14,6 +16,18 @@ namespace racing::world {
 namespace {
 constexpr std::size_t kMaxPropsPerTile=12U;
 constexpr double kTerrainHalfWidth=240.0;
+
+enum class PropKind : std::uint8_t {
+    Pine,
+    Deciduous,
+    Boulder,
+    Cactus,
+    Mesa,
+    SnowPine,
+    SnowRock,
+    ChevronLeft,
+    ChevronRight
+};
 
 [[nodiscard]] glm::vec3 toFloat(const glm::dvec3& value) {
     return {static_cast<float>(value.x),static_cast<float>(value.y),static_cast<float>(value.z)};
