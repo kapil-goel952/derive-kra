@@ -1,6 +1,5 @@
 #version 320 es
 precision highp float;
-in vec3 vWorldPosition;
 in vec3 vNormal;
 in vec2 vUv;
 in vec3 vColor;
@@ -9,6 +8,10 @@ uniform sampler2D uNoiseTexture;
 uniform int uSurfaceKind;
 out vec4 FragColor;
 void main() {
+    if(uSurfaceKind==3) {
+        FragColor=vec4(vColor,1.0);
+        return;
+    }
     float grain=texture(uNoiseTexture,vUv).r;
     float broad=texture(uNoiseTexture,vUv*0.19).r;
     float detail=0.91+grain*0.13+broad*0.06;

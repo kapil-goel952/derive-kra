@@ -3,7 +3,7 @@ project(EndlessDriveNative VERSION 0.1.0 LANGUAGES C CXX)
 
 option(RACING_BUILD_TESTS "Build native simulation tests" ON)
 option(RACING_FETCH_DEPENDENCIES "Fetch SDL3, GLAD and GLM" ON)
-option(RACING_BUILD_GAME "Build the SDL3/OpenGL game executable" OFF)
+option(RACING_BUILD_GAME "Build the SDL3/OpenGL game executable" ON)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -72,10 +72,11 @@ if(RACING_BUILD_GAME)
             src/core/application.cpp
             src/render/mesh.cpp
             src/render/shader.cpp
+            src/render/terrain_backdrop.cpp
             src/render/renderer.cpp)
         target_include_directories(main PRIVATE src)
         target_link_libraries(main PRIVATE racing_core SDL3::SDL3 racing_glad glm::glm EGL GLESv3 android log)
-        target_compile_definitions(main PRIVATE RACING_ANDROID=1 RACING_SHADER_DIR="src/render/shaders")
+        target_compile_definitions(main PRIVATE RACING_ANDROID=1 RACING_SHADER_DIR="${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders")
         if(MSVC)
             target_compile_options(main PRIVATE /W4 /permissive- /EHsc)
         else()
@@ -90,6 +91,7 @@ if(RACING_BUILD_GAME)
                 src/core/application.cpp
                 src/render/mesh.cpp
                 src/render/shader.cpp
+                src/render/terrain_backdrop.cpp
                 src/render/renderer.cpp)
         else()
             add_executable(endless_drive
@@ -101,7 +103,7 @@ if(RACING_BUILD_GAME)
         endif()
         target_include_directories(endless_drive PRIVATE src)
         target_link_libraries(endless_drive PRIVATE racing_core SDL3::SDL3 racing_glad glm::glm OpenGL::GL)
-        target_compile_definitions(endless_drive PRIVATE RACING_SHADER_DIR="src/render/shaders")
+        target_compile_definitions(endless_drive PRIVATE RACING_SHADER_DIR="${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders")
         if(MSVC)
             target_compile_options(endless_drive PRIVATE /W4 /permissive- /EHsc)
         else()

@@ -1,0 +1,50 @@
+# Endless Drive — Native C++20
+
+This branch is the native rewrite of the 3D racing prototype. PR #9 remains the TypeScript/PlayCanvas gameplay reference.
+
+## Stack
+
+- C++20 simulation and rendering
+- SDL3 3.4.22 for desktop windowing and keyboard/gamepad/touch input
+- Desktop OpenGL 4.5 with GLAD 2.0.8
+- GLM 1.0.3 for math
+- CMake 3.26+ with pinned FetchContent dependencies
+- Android portability is planned with SDL3 Android integration and OpenGL ES 3.2 shaders
+
+## Windows build
+
+Install Visual Studio 2022 Build Tools with the Desktop development with C++ workload, CMake 3.26+, Git, Python 3.10+ and Jinja2.
+
+From PowerShell at the repository root:
+
+~~~powershell
+python -m pip install jinja2
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DRACING_BUILD_GAME=ON -DRACING_BUILD_TESTS=ON
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+~~~
+
+Run the executable from the repository root so the current shader path resolves:
+
+~~~powershell
+.\build\bin\Release\endless_drive.exe
+~~~
+
+## Controls
+
+- W / Up: accelerate
+- S / Down: brake, then reverse from a stop
+- A / Left: steer left
+- D / Right: steer right
+- R: restart with a new run seed
+- Esc: exit
+
+Touch input maps four lower-screen regions to left, right, throttle and brake.
+
+## Port status
+
+The native branch currently has the C++20 world generator, all 34 track-piece patterns, four biome definitions, Bezier/sway curves, elevation and bank profiles, baked surface segments, spatial-hash road projection, bounded chunk recycling, deterministic tileable terrain noise, road-clearance maths, 120 Hz vehicle physics, and pooled CPU track/prop meshes.
+
+The SDL3/OpenGL desktop renderer and fixed-step application loop are being integrated now. Android Activity/Gradle packaging and an APK build are a later platform milestone; an Android toolchain is not configured in the current build environment.
+
+The native core tests cover seeded generation, biome coverage, chunk seams, projection, bounded chunk count, periodic noise, terrain clearance, acceleration, steering and off-road limits. A passing core suite is not a substitute for measuring 60 FPS on target hardware.
