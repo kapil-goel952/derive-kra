@@ -18,6 +18,22 @@ function createMaterial(color: pc.Color): pc.StandardMaterial {
     return material;
 }
 
+export function terrainBackdropNeedsRebuild(
+    lastX: number,
+    lastZ: number,
+    lastY: number,
+    lastAmplitude: number,
+    centerX: number,
+    centerZ: number,
+    groundY: number,
+    amplitude: number
+): boolean {
+    return !Number.isFinite(lastX) ||
+        Math.hypot(centerX - lastX, centerZ - lastZ) >= RECENTER_DISTANCE ||
+        Math.abs(groundY - lastY) >= ELEVATION_REBUILD_THRESHOLD ||
+        Math.abs(amplitude - lastAmplitude) >= 0.12;
+}
+
 function gridCoordinate(index: number): number {
     const normalized = (index / GRID_SEGMENTS) * 2 - 1;
     return TERRAIN_RADIUS *

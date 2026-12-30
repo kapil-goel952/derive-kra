@@ -20,7 +20,7 @@ export interface CarUpdateResult {
 const MAX_PHYSICS_STEP = 1 / 120;
 const MAX_PHYSICS_SUBSTEPS = 8;
 const CAR_BODY_BOTTOM_OFFSET = 0.325;
-const ORIENTATION_RESPONSE = 16;
+const ORIENTATION_RESPONSE = 48;
 const ROAD_CONTACT_EPSILON = 0.025;
 
 export function readKeyboardInput(keys: ReadonlySet<string>): DrivingInput {
