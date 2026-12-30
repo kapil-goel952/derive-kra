@@ -112,17 +112,17 @@ function generateSequence(seed, count) {
 }
 
 assert.equal(
-    terrainBackdropNeedsRebuild(0, 0, 0, 6, 10, 0, 0.35, 6),
+    terrainBackdropNeedsRebuild(0, 0, 6, 10, 0, 6.12),
     false,
-    'small slope-height changes must not rebuild the full horizon terrain mesh'
+    'small biome-amplitude and slope-height changes must not rebuild the full horizon terrain mesh'
 );
 assert.equal(
-    terrainBackdropNeedsRebuild(0, 0, 0, 6, 10, 0, 2.5, 6),
+    terrainBackdropNeedsRebuild(0, 0, 6, 10, 0, 7),
     true,
-    'large elevation changes should refresh cached terrain geometry'
+    'a substantial biome terrain-amplitude change should refresh cached terrain geometry'
 );
 assert.equal(
-    terrainBackdropNeedsRebuild(0, 0, 0, 6, 45, 0, 0, 6),
+    terrainBackdropNeedsRebuild(0, 0, 6, 45, 0, 6),
     true,
     'terrain geometry should recenter after the player moves beyond its cache radius'
 );

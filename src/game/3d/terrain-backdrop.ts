@@ -9,7 +9,7 @@ const GRID_SEGMENTS = 112;
 const TERRAIN_RADIUS = 900;
 const GRID_DISTRIBUTION_STRENGTH = 3.6;
 const RECENTER_DISTANCE = 44;
-const ELEVATION_REBUILD_THRESHOLD = 2.5;
+const AMPLITUDE_REBUILD_THRESHOLD = 0.8;
 
 function createMaterial(color: pc.Color): pc.StandardMaterial {
     const material = new pc.StandardMaterial();
@@ -21,17 +21,16 @@ function createMaterial(color: pc.Color): pc.StandardMaterial {
 export function terrainBackdropNeedsRebuild(
     lastX: number,
     lastZ: number,
-    lastY: number,
     lastAmplitude: number,
     centerX: number,
     centerZ: number,
-    groundY: number,
     amplitude: number
 ): boolean {
+    // Road elevations are sampled across the whole terrain mesh when it is
+    // built, so a player Y change alone must never invalidate this cache.
     return !Number.isFinite(lastX) ||
         Math.hypot(centerX - lastX, centerZ - lastZ) >= RECENTER_DISTANCE ||
-        Math.abs(groundY - lastY) >= ELEVATION_REBUILD_THRESHOLD ||
-        Math.abs(amplitude - lastAmplitude) >= 0.12;
+        Math.abs(amplitude - lastAmplitude) >= AMPLITUDE_REBUILD_THRESHOLD;
 }
 
 function gridCoordinate(index: number): number {
@@ -47,7 +46,6 @@ export class TerrainBackdrop {
     private readonly material: pc.StandardMaterial;
     private lastX = Number.NaN;
     private lastZ = Number.NaN;
-    private lastY = Number.NaN;
     private lastAmplitude = Number.NaN;
 
     constructor(app: pc.Application, parent: pc.Entity) {
@@ -77,11 +75,9 @@ export class TerrainBackdrop {
         const rebuild = terrainBackdropNeedsRebuild(
             this.lastX,
             this.lastZ,
-            this.lastY,
             this.lastAmplitude,
             centerX,
             centerZ,
-            groundY,
             palette.terrainAmplitude
         );
 
@@ -90,7 +86,6 @@ export class TerrainBackdrop {
             this.root.setPosition(centerX, groundY, centerZ);
             this.lastX = centerX;
             this.lastZ = centerZ;
-            this.lastY = groundY;
             this.lastAmplitude = palette.terrainAmplitude;
         }
 
