@@ -68,10 +68,10 @@ export class TerrainBackdrop {
         palette: BiomePalette,
         world: TrackWorld
     ): void {
-        // Rebuilding the full 112x112 horizon mesh for 0.35m height changes
-        // caused severe frame spikes on slopes. Rebuild only when the terrain
-        // cache has moved, the road elevation has changed materially, or the
-        // biome terrain amplitude changed.
+        // Road elevation across this complete mesh was sampled from the
+        // active track when it was built. A climbing or descending car does
+        // not invalidate that world-space data; only recentering or a large
+        // biome terrain-amplitude change requires another mesh build.
         const rebuild = terrainBackdropNeedsRebuild(
             this.lastX,
             this.lastZ,
