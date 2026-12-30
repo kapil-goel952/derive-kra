@@ -64,11 +64,11 @@ export function terrainSurfaceHeightAt(
     fallbackGroundY: number,
     amplitude: number,
     projection: TerrainRoadProjection | null,
-    fallbackBiomeId: BiomeId = 'jungle'
+    fallbackBiomeId?: BiomeId
 ): number {
     if (!projection) {
         return fallbackGroundY +
-            terrainHeightAt(x, z, amplitude, fallbackBiomeId) -
+            terrainHeightAt(x, z, amplitude, fallbackBiomeId ?? 'jungle') -
             ROAD_CLEARANCE;
     }
 
@@ -82,7 +82,12 @@ export function terrainSurfaceHeightAt(
     if (blend <= 0) return roadY + bankOffset - ROAD_CLEARANCE;
 
     return roadY + bankOffset +
-        terrainHeightAt(x, z, amplitude, projection.biomeId ?? fallbackBiomeId) * blend -
+        terrainHeightAt(
+            x,
+            z,
+            amplitude,
+            fallbackBiomeId ?? projection.biomeId ?? 'jungle'
+        ) * blend -
         ROAD_CLEARANCE;
 }
 
