@@ -99,6 +99,7 @@ if(RACING_BUILD_GAME)
                 src/core/application.cpp
                 src/render/mesh.cpp
                 src/render/shader.cpp
+                src/render/terrain_backdrop.cpp
                 src/render/renderer.cpp)
         endif()
         target_include_directories(endless_drive PRIVATE src)

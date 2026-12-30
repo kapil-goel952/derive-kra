@@ -27,7 +27,7 @@ ctest --test-dir build -C Release --output-on-failure
 Run the executable from the repository root so the current shader path resolves:
 
 ~~~powershell
-.\build\bin\Release\endless_drive.exe
+.\build\Release\endless_drive.exe
 ~~~
 
 ## Controls
