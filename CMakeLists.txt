@@ -40,6 +40,7 @@ add_library(racing_core STATIC
     src/world/track_world.cpp
     src/world/noise.cpp
     src/world/terrain.cpp
+    src/world/tile_pool.cpp
     src/physics/car.cpp)
 target_include_directories(racing_core PUBLIC src)
 target_link_libraries(racing_core PUBLIC glm::glm)
