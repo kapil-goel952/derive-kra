@@ -2,6 +2,7 @@ import type * as pc from 'playcanvas';
 
 import { TrackWorld } from '../world/track-world';
 import type { PathSample, TrackProjection } from '../world/types';
+import { createProceduralNoiseTextures } from '../rendering/noise-textures.ts';
 
 import { BiomeManager } from './biome-manager';
 import { TerrainBackdrop } from './terrain-backdrop';
@@ -17,8 +18,10 @@ export class TrackManager {
 
     constructor(app: pc.Application, parent: pc.Entity, seed: number) {
         this.world = new TrackWorld(seed);
-        this.tilePool = new TilePool(app, parent);
-        this.terrainBackdrop = new TerrainBackdrop(app, parent);
+        // Generate GPU noise once per game instance and share it with every pooled surface.
+        const noiseTextures = createProceduralNoiseTextures(app.graphicsDevice);
+        this.tilePool = new TilePool(app, parent, noiseTextures);
+        this.terrainBackdrop = new TerrainBackdrop(app, parent, noiseTextures);
         this.update(0, 0, 0, 0);
     }
 

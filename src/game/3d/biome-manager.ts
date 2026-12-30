@@ -4,6 +4,7 @@ import type { TrackWorld } from '../world/track-world';
 import type { BiomeId, TrackChunk } from '../world/types';
 
 export interface BiomePalette {
+    noiseBiomeId: BiomeId;
     ground: pc.Color;
     road: pc.Color;
     rail: pc.Color;
@@ -42,6 +43,7 @@ export function easeBiomeProgress(progress: number): number {
 function paletteFor(id: BiomeId): BiomePalette {
     if (id === 'desert') {
         return {
+            noiseBiomeId: id,
             ground: color('#c78a4c'),
             road: color('#393b3e'),
             rail: color('#d7a66c'),
@@ -51,6 +53,7 @@ function paletteFor(id: BiomeId): BiomePalette {
     }
     if (id === 'jungle') {
         return {
+            noiseBiomeId: id,
             ground: color('#477447'),
             road: color('#343b35'),
             rail: color('#a7b47b'),
@@ -59,6 +62,7 @@ function paletteFor(id: BiomeId): BiomePalette {
         };
     }
     return {
+        noiseBiomeId: id,
         ground: color('#dceaf0'),
         road: color('#3f4c55'),
         rail: color('#e9f4f7'),
@@ -80,6 +84,7 @@ export class BiomeManager {
         const previous = paletteFor(blend.previous.id);
         const progress = easeBiomeProgress(blend.progress);
         return {
+            noiseBiomeId: progress < 0.5 ? previous.noiseBiomeId : current.noiseBiomeId,
             ground: mix(previous.ground, current.ground, progress),
             road: mix(previous.road, current.road, progress),
             rail: mix(previous.rail, current.rail, progress),

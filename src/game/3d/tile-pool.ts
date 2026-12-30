@@ -1,6 +1,10 @@
 import * as pc from 'playcanvas';
 
 import type { PathSample, TrackChunk } from '../world/types';
+import {
+    ROAD_NOISE_WORLD_REPEAT,
+    type ProceduralNoiseTextures
+} from '../rendering/noise-textures.ts';
 
 import type { TileMaterials } from './biome-manager';
 import {
@@ -48,9 +52,12 @@ function createMesh(device: pc.GraphicsDevice): pc.Mesh {
     return mesh;
 }
 
-function writeMesh(mesh: pc.Mesh, positions: number[], normals: number[], indices: number[]): void {
+function writeMesh(
+    mesh: pc.Mesh, positions: number[], normals: number[], uvs: number[], indices: number[]
+): void {
     mesh.setPositions(positions);
     mesh.setNormals(normals);
+    mesh.setUvs(0, uvs);
     mesh.setIndices(indices);
     mesh.update(pc.PRIMITIVE_TRIANGLES);
 }
@@ -86,7 +93,8 @@ function sampleTerrainHeight(
         z,
         fallbackGroundY,
         amplitude,
-        projectChunkPosition(chunk, x, z)
+        projectChunkPosition(chunk, x, z),
+        chunk.biomeId
     );
 }
 
@@ -113,15 +121,22 @@ export class TilePool {
     private readonly app: pc.Application;
     private readonly parent: pc.Entity;
     private readonly capacity: number;
+    private readonly noiseTextures: ProceduralNoiseTextures;
     private readonly freeTiles: TrackTile[] = [];
     private readonly freeProps = new Map<PropKind, pc.Entity[]>();
     private readonly propMaterials = new Map<string, pc.StandardMaterial>();
     private readonly propShadows = new WeakMap<pc.Entity, pc.Entity>();
     private readonly activeTiles = new Set<TrackTile>();
 
-    constructor(app: pc.Application, parent: pc.Entity, capacity = MAX_TILES) {
+    constructor(
+        app: pc.Application,
+        parent: pc.Entity,
+        noiseTextures: ProceduralNoiseTextures,
+        capacity = MAX_TILES
+    ) {
         this.app = app;
         this.parent = parent;
+        this.noiseTextures = noiseTextures;
         this.capacity = capacity;
     }
 
@@ -157,9 +172,15 @@ export class TilePool {
 
     private createTile(): TrackTile {
         const root = new pc.Entity('PooledTrackTile');
+        const roadMaterial = createMaterial(new pc.Color(0.16, 0.17, 0.19));
+        roadMaterial.diffuseMap = this.noiseTextures.road;
+        roadMaterial.update();
+        const railMaterial = createMaterial(new pc.Color(0.7, 0.7, 0.7));
+        railMaterial.diffuseMap = this.noiseTextures.props;
+        railMaterial.update();
         const materials: TileMaterials = {
-            road: createMaterial(new pc.Color(0.16, 0.17, 0.19)),
-            rail: createMaterial(new pc.Color(0.7, 0.7, 0.7))
+            road: roadMaterial,
+            rail: railMaterial
         };
         const roadMesh = createMesh(this.app.graphicsDevice);
         const railMesh = createMesh(this.app.graphicsDevice);
@@ -193,11 +214,17 @@ export class TilePool {
         const points = chunk.points;
         const roadPositions: number[] = [];
         const roadNormals: number[] = [];
+        const roadUvs: number[] = [];
         const railPositions: number[] = [];
         const railNormals: number[] = [];
+        const railUvs: number[] = [];
         const roadIndices: number[] = [];
         const railIndices: number[] = [];
         const halfWidth = chunk.roadHalfWidth;
+        const roadTexturePhase = (
+            ((chunk.startDistance % ROAD_NOISE_WORLD_REPEAT) + ROAD_NOISE_WORLD_REPEAT) %
+            ROAD_NOISE_WORLD_REPEAT
+        ) / ROAD_NOISE_WORLD_REPEAT;
 
         for (let index = 0; index < points.length; index += 1) {
             const point = points[index];
@@ -211,6 +238,9 @@ export class TilePool {
                 const offsetZ = rightZ * halfWidth * side;
                 const edgeY = centerY + Math.sin(localBank) * halfWidth * side;
                 roadPositions.push(point.x + offsetX, edgeY, point.z + offsetZ);
+                const longitudinalUv = roadTexturePhase +
+                    (point.distance - chunk.startDistance) / ROAD_NOISE_WORLD_REPEAT;
+                roadUvs.push(side === -1 ? 0 : 1, longitudinalUv);
                 roadNormals.push(
                     -Math.sin(point.pitch ?? 0) * Math.sin(point.heading),
                     Math.cos(point.pitch ?? 0),
@@ -228,6 +258,9 @@ export class TilePool {
                     x, y, z,
                     x, y + 0.62, z
                 );
+                const longitudinalUv = roadTexturePhase +
+                    (point.distance - chunk.startDistance) / ROAD_NOISE_WORLD_REPEAT;
+                railUvs.push(0, longitudinalUv, 0.18, longitudinalUv);
                 railNormals.push(0, 0, 1, 0, 0, 1);
             }
 
@@ -248,8 +281,8 @@ export class TilePool {
             );
         }
 
-        writeMesh(tile.roadMesh, roadPositions, roadNormals, roadIndices);
-        writeMesh(tile.railMesh, railPositions, railNormals, railIndices);
+        writeMesh(tile.roadMesh, roadPositions, roadNormals, roadUvs, roadIndices);
+        writeMesh(tile.railMesh, railPositions, railNormals, railUvs, railIndices);
     }
 
     private assignProps(tile: TrackTile, chunk: TrackChunk): void {
@@ -377,6 +410,10 @@ export class TilePool {
             Number.parseInt(hex.slice(2, 4), 16) / 255,
             Number.parseInt(hex.slice(4, 6), 16) / 255
         ));
+        if (key !== 'chevron-white' && key !== 'prop-contact-shadow') {
+            material.diffuseMap = this.noiseTextures.props;
+            material.update();
+        }
         this.propMaterials.set(key, material);
         return material;
     }

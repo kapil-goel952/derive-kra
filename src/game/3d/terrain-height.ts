@@ -1,4 +1,8 @@
-import type { TrackChunk } from '../world/types';
+import type { BiomeId, TrackChunk } from '../world/types';
+import {
+    getBiomeTerrainNoiseField,
+    sampleTerrainNoiseField
+} from '../rendering/noise-textures.ts';
 
 export const ROAD_CLEARANCE = 0.28;
 
@@ -6,6 +10,7 @@ const SHOULDER_CLEARANCE = 2.25;
 const TERRAIN_BLEND_WIDTH = 26;
 
 export interface TerrainRoadProjection {
+    readonly biomeId?: BiomeId;
     readonly y?: number;
     readonly lateralOffset: number;
     readonly roadHalfWidth: number;
@@ -29,12 +34,24 @@ export function terrainBlendAt(
     return smoothstep(start, start + TERRAIN_BLEND_WIDTH, Math.abs(lateralDistance));
 }
 
-export function terrainHeightAt(x: number, z: number, amplitude: number): number {
+const BIOME_UNDULATION: Readonly<Record<BiomeId, number>> = {
+    desert: 0.72,
+    snow: 0.46,
+    jungle: 0.38,
+    mountain: 0.58
+};
+
+export function terrainHeightAt(
+    x: number, z: number, amplitude: number, biomeId: BiomeId = 'jungle'
+): number {
     const broad = Math.sin(x * 0.006 + z * 0.004) *
         Math.cos(z * 0.005 - x * 0.0025);
     const rolling = Math.sin(x * 0.014 - z * 0.011) *
         Math.cos(z * 0.013 + x * 0.008);
-    return (broad * 0.78 + rolling * 0.22) * amplitude;
+    const field = getBiomeTerrainNoiseField(biomeId);
+    const microDetail = (sampleTerrainNoiseField(field, 128, x, z) - 0.5) *
+        BIOME_UNDULATION[biomeId];
+    return (broad * 0.78 + rolling * 0.22) * amplitude + microDetail;
 }
 
 /**
@@ -46,10 +63,13 @@ export function terrainSurfaceHeightAt(
     z: number,
     fallbackGroundY: number,
     amplitude: number,
-    projection: TerrainRoadProjection | null
+    projection: TerrainRoadProjection | null,
+    fallbackBiomeId: BiomeId = 'jungle'
 ): number {
     if (!projection) {
-        return fallbackGroundY + terrainHeightAt(x, z, amplitude) - ROAD_CLEARANCE;
+        return fallbackGroundY +
+            terrainHeightAt(x, z, amplitude, fallbackBiomeId) -
+            ROAD_CLEARANCE;
     }
 
     const halfWidth = Math.max(0, projection.roadHalfWidth);
@@ -58,8 +78,11 @@ export function terrainSurfaceHeightAt(
     const bankOffset = Math.sin(projection.bank ?? 0) * edgeOffset * (1 - blend);
     const roadY = projection.y ?? fallbackGroundY;
 
+    // The road and shoulder protection band stays exact and noise-free.
+    if (blend <= 0) return roadY + bankOffset - ROAD_CLEARANCE;
+
     return roadY + bankOffset +
-        terrainHeightAt(x, z, amplitude) * blend -
+        terrainHeightAt(x, z, amplitude, projection.biomeId ?? fallbackBiomeId) * blend -
         ROAD_CLEARANCE;
 }
 
@@ -113,6 +136,7 @@ export function projectChunkPosition(
 
         bestDistanceSquared = distanceSquared;
         bestProjection = {
+            biomeId: chunk.biomeId,
             y: (start.y ?? 0) + ((end.y ?? 0) - (start.y ?? 0)) * progress,
             lateralOffset: differenceX * rightX + differenceZ * rightZ,
             roadHalfWidth: chunk.roadHalfWidth,

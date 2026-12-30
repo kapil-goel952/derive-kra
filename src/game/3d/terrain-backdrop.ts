@@ -1,6 +1,11 @@
 import * as pc from 'playcanvas';
 
 import type { TrackWorld } from '../world/track-world';
+import type { BiomeId } from '../world/types';
+import {
+    TERRAIN_NOISE_WORLD_REPEAT,
+    type ProceduralNoiseTextures
+} from '../rendering/noise-textures.ts';
 
 import type { BiomePalette } from './biome-manager';
 import { terrainSurfaceHeightAt } from './terrain-height';
@@ -44,11 +49,18 @@ export class TerrainBackdrop {
     private readonly root: pc.Entity;
     private readonly mesh: pc.Mesh;
     private readonly material: pc.StandardMaterial;
+    private readonly noiseTextures: ProceduralNoiseTextures;
+    private noiseBiomeId: BiomeId | null = null;
     private lastX = Number.NaN;
     private lastZ = Number.NaN;
     private lastAmplitude = Number.NaN;
 
-    constructor(app: pc.Application, parent: pc.Entity) {
+    constructor(
+        app: pc.Application,
+        parent: pc.Entity,
+        noiseTextures: ProceduralNoiseTextures
+    ) {
+        this.noiseTextures = noiseTextures;
         this.root = new pc.Entity('FollowTerrainBackdrop');
         this.mesh = new pc.Mesh(app.graphicsDevice);
         this.material = createMaterial(new pc.Color(0.35, 0.45, 0.32));
@@ -82,11 +94,24 @@ export class TerrainBackdrop {
         );
 
         if (rebuild) {
-            this.updateGeometry(centerX, centerZ, groundY, palette.terrainAmplitude, world);
+            this.updateGeometry(
+                centerX,
+                centerZ,
+                groundY,
+                palette.terrainAmplitude,
+                palette.noiseBiomeId,
+                world
+            );
             this.root.setPosition(centerX, groundY, centerZ);
             this.lastX = centerX;
             this.lastZ = centerZ;
             this.lastAmplitude = palette.terrainAmplitude;
+        }
+
+        if (this.noiseBiomeId !== palette.noiseBiomeId) {
+            this.material.diffuseMap = this.noiseTextures.terrain[palette.noiseBiomeId];
+            this.material.update();
+            this.noiseBiomeId = palette.noiseBiomeId;
         }
 
         const old = this.material.diffuse;
@@ -105,10 +130,12 @@ export class TerrainBackdrop {
         centerZ: number,
         groundY: number,
         amplitude: number,
+        noiseBiomeId: BiomeId,
         world: TrackWorld
     ): void {
         const positions: number[] = [];
         const normals: number[] = [];
+        const uvs: number[] = [];
         const heights: number[] = [];
         const indices: number[] = [];
         const coordinates = Array.from(
@@ -128,11 +155,14 @@ export class TerrainBackdrop {
                     worldZ,
                     groundY,
                     amplitude,
-                    projection
+                    projection,
+                    noiseBiomeId
                 );
                 const localY = surfaceY - groundY;
 
                 positions.push(localX, localY, localZ);
+                // Absolute UVs keep the noise stationary when this mesh recenters.
+                uvs.push(worldX / TERRAIN_NOISE_WORLD_REPEAT, worldZ / TERRAIN_NOISE_WORLD_REPEAT);
                 heights.push(localY);
             }
         }
@@ -168,6 +198,7 @@ export class TerrainBackdrop {
 
         this.mesh.setPositions(positions);
         this.mesh.setNormals(normals);
+        this.mesh.setUvs(0, uvs);
         this.mesh.setIndices(indices);
         this.mesh.update(pc.PRIMITIVE_TRIANGLES);
     }

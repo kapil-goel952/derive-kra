@@ -161,6 +161,21 @@ assert.ok(
     'terrain beneath the road centre should remain below the road surface'
 );
 
+for (const biomeId of BIOME_IDS) {
+    for (const lateralOffset of [0, 7.6, 9.85]) {
+        const projection = { ...roadProjection, biomeId, lateralOffset };
+        const terrainY = terrainSurfaceHeightAt(123, -47, 18, 9, projection);
+        const bankedRoadY = 18 + Math.sin(0.24) * Math.min(lateralOffset, 7.6);
+        assert.ok(
+            terrainY <= bankedRoadY - ROAD_CLEARANCE + 1e-9,
+            `${biomeId} procedural terrain must preserve road/shoulder clearance`
+        );
+    }
+}
+const biomeHeights = BIOME_IDS.map((biomeId) => terrainHeightAt(123, -47, 9, biomeId));
+assert.ok(biomeHeights.every(Number.isFinite));
+assert.ok(new Set(biomeHeights).size > 1, 'biomes should have distinct terrain micro-detail');
+
 const bankedEdgeProjection = { ...roadProjection, lateralOffset: 7.6 };
 const bankedEdge = terrainSurfaceHeightAt(123, -47, 18, 9, bankedEdgeProjection);
 const expectedBankedEdge = 18 + Math.sin(0.24) * 7.6 - ROAD_CLEARANCE;
