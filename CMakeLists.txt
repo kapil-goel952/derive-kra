@@ -1,0 +1,123 @@
+cmake_minimum_required(VERSION 3.26)
+project(EndlessDriveNative VERSION 0.1.0 LANGUAGES C CXX)
+
+option(RACING_BUILD_TESTS "Build native simulation tests" ON)
+option(RACING_FETCH_DEPENDENCIES "Fetch SDL3, GLAD and GLM" ON)
+option(RACING_BUILD_GAME "Build the SDL3/OpenGL game executable" OFF)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+include(FetchContent)
+set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+set(SDL_STATIC ON CACHE BOOL "" FORCE)
+set(SDL_TESTS OFF CACHE BOOL "" FORCE)
+set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(SDL_INSTALL OFF CACHE BOOL "" FORCE)
+set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+
+if(RACING_FETCH_DEPENDENCIES)
+    FetchContent_Declare(SDL3
+        GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
+        GIT_TAG release-3.4.22
+        GIT_SHALLOW TRUE)
+    FetchContent_MakeAvailable(SDL3)
+
+    FetchContent_Declare(glm
+        GIT_REPOSITORY https://github.com/g-truc/glm.git
+        GIT_TAG 1.0.3
+        GIT_SHALLOW TRUE)
+    FetchContent_MakeAvailable(glm)
+else()
+    find_package(glm CONFIG REQUIRED)
+endif()
+
+add_library(racing_core STATIC
+    src/world/biomes.cpp
+    src/world/random.cpp
+    src/world/track_generator.cpp
+    src/world/track_world.cpp
+    src/world/noise.cpp
+    src/world/terrain.cpp
+    src/physics/car.cpp)
+target_include_directories(racing_core PUBLIC src)
+target_link_libraries(racing_core PUBLIC glm::glm)
+target_compile_features(racing_core PUBLIC cxx_std_20)
+
+if(MSVC)
+    target_compile_options(racing_core PRIVATE /W4 /permissive- /EHsc)
+else()
+    target_compile_options(racing_core PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
+endif()
+
+if(RACING_BUILD_GAME)
+    if(NOT RACING_FETCH_DEPENDENCIES)
+        find_package(SDL3 CONFIG REQUIRED)
+        find_package(Glad CONFIG REQUIRED)
+    else()
+        FetchContent_Declare(glad
+            GIT_REPOSITORY https://github.com/Dav1dde/glad.git
+            GIT_TAG v2.0.8
+            GIT_SHALLOW TRUE
+            SOURCE_SUBDIR cmake)
+        FetchContent_MakeAvailable(glad)
+    endif()
+
+    if(ANDROID)
+        glad_add_library(racing_glad STATIC REPRODUCIBLE API gles2=3.2)
+        add_library(main SHARED
+            src/main.cpp
+            src/core/application.cpp
+            src/render/mesh.cpp
+            src/render/shader.cpp
+            src/render/renderer.cpp)
+        target_include_directories(main PRIVATE src)
+        target_link_libraries(main PRIVATE racing_core SDL3::SDL3 racing_glad glm::glm EGL GLESv3 android log)
+        target_compile_definitions(main PRIVATE RACING_ANDROID=1 RACING_SHADER_DIR="src/render/shaders")
+        if(MSVC)
+            target_compile_options(main PRIVATE /W4 /permissive- /EHsc)
+        else()
+            target_compile_options(main PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
+        endif()
+    else()
+        glad_add_library(racing_glad STATIC REPRODUCIBLE API gl:core=4.5)
+        find_package(OpenGL REQUIRED)
+        if(WIN32)
+            add_executable(endless_drive WIN32
+                src/main.cpp
+                src/core/application.cpp
+                src/render/mesh.cpp
+                src/render/shader.cpp
+                src/render/renderer.cpp)
+        else()
+            add_executable(endless_drive
+                src/main.cpp
+                src/core/application.cpp
+                src/render/mesh.cpp
+                src/render/shader.cpp
+                src/render/renderer.cpp)
+        endif()
+        target_include_directories(endless_drive PRIVATE src)
+        target_link_libraries(endless_drive PRIVATE racing_core SDL3::SDL3 racing_glad glm::glm OpenGL::GL)
+        target_compile_definitions(endless_drive PRIVATE RACING_SHADER_DIR="src/render/shaders")
+        if(MSVC)
+            target_compile_options(endless_drive PRIVATE /W4 /permissive- /EHsc)
+        else()
+            target_compile_options(endless_drive PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
+        endif()
+        install(TARGETS endless_drive RUNTIME DESTINATION .)
+    endif()
+endif()
+
+if(RACING_BUILD_TESTS AND NOT ANDROID)
+    enable_testing()
+    add_executable(racing_core_tests tests/core_tests.cpp)
+    target_link_libraries(racing_core_tests PRIVATE racing_core)
+    if(MSVC)
+        target_compile_options(racing_core_tests PRIVATE /W4 /permissive- /EHsc)
+    else()
+        target_compile_options(racing_core_tests PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
+    endif()
+    add_test(NAME racing_core_tests COMMAND racing_core_tests)
+endif()
