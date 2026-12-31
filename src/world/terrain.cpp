@@ -26,19 +26,17 @@ double terrainSurfaceHeightAt(
     const TrackProjection* projection, BiomeId fallbackBiome, std::uint32_t worldSeed
 ) noexcept {
     (void)fallbackBiome; // Biomes affect the palette and props, not the shared height field.
+    (void)fallbackGroundY; // The seeded height field already returns an absolute world height.
     if (projection == nullptr) {
-        return fallbackGroundY + terrainHeightAt(worldX, worldZ, amplitude, worldSeed) -
-            kRoadClearance;
+        return terrainHeightAt(worldX, worldZ, amplitude, worldSeed) - kRoadClearance;
     }
     const double halfWidth = std::max(0.0, projection->roadHalfWidth);
     const double blend = terrainBlendAt(projection->lateralOffset, halfWidth);
     const double edgeOffset = clamp(projection->lateralOffset, -halfWidth, halfWidth);
     const double bankOffset = std::sin(projection->bank) * edgeOffset * (1.0 - blend);
-    const double roadY = projection->center.y;
-    if (blend <= 0.0) return roadY + bankOffset - kRoadClearance;
-    return roadY + bankOffset +
-        terrainHeightAt(worldX, worldZ, amplitude, worldSeed) * blend -
-        kRoadClearance;
+    const double roadY = projection->center.y + bankOffset;
+    const double terrainY = terrainHeightAt(worldX, worldZ, amplitude, worldSeed);
+    return roadY + (terrainY - roadY) * blend - kRoadClearance;
 }
 
 } // namespace racing::world
