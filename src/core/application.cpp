@@ -232,7 +232,11 @@ int Application::run() {
 
         while(accumulator>=kFixedStep) {
             track_.update(car_.state.distance);
-            (void)car_.update(track_,input,kFixedStep);
+            collisionTiles_.sync(track_);
+            activeColliders_.clear();
+            for(const auto* tile:collisionTiles_.activeTiles())
+                activeColliders_.insert(activeColliders_.end(),tile->colliders.begin(),tile->colliders.end());
+            if(car_.update(track_,input,kFixedStep,activeColliders_))restart();
             track_.update(car_.state.distance);
             accumulator-=kFixedStep;
         }

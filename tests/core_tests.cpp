@@ -3,8 +3,10 @@
 #include "world/terrain.hpp"
 #include "world/track_generator.hpp"
 #include "world/track_world.hpp"
+#include "world/tile_pool.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <cmath>
 #include <iostream>
@@ -123,6 +125,33 @@ int main() {
     assert(std::abs(terrainA-terrainOtherSeed)>1.0e-5);
     assert(std::abs(terrainA-terrainOffset)>1.0e-5);
 
+    // The richer terrain field must remain continuous at arbitrary world
+    // coordinates and deterministic regardless of streaming/rebuild order.
+    const double terrainNearby=world::terrainHeightAt(
+        123.75,-47.25,world::kWorldTerrainAmplitude,seed);
+    const double terrainNearbyRepeat=world::terrainHeightAt(
+        123.75,-47.25,world::kWorldTerrainAmplitude,seed);
+    assert(std::isfinite(terrainNearby));
+    assert(std::abs(terrainNearby-terrainNearbyRepeat)<1.0e-12);
+    assert(std::abs(terrainNearby-terrainA)<1.0);
+    const double doubledTerrain=world::terrainHeightAt(
+        123.5,-47.25,world::kWorldTerrainAmplitude*2.0,seed);
+    assert(std::abs(doubledTerrain-terrainA*2.0)<1.0e-9);
+
+    double terrainMinimum=1.0e9,terrainMaximum=-1.0e9;
+    for(double z=-1800.0;z<=1800.0;z+=90.0) {
+        for(double x=-1800.0;x<=1800.0;x+=90.0) {
+            const double height=world::terrainHeightAt(
+                x,z,world::kWorldTerrainAmplitude,seed);
+            assert(std::isfinite(height));
+            terrainMinimum=std::min(terrainMinimum,height);
+            terrainMaximum=std::max(terrainMaximum,height);
+        }
+    }
+    assert(terrainMaximum-terrainMinimum>12.0);
+    assert(terrainMaximum<world::kWorldTerrainAmplitude*1.5);
+    assert(terrainMinimum>-world::kWorldTerrainAmplitude*1.5);
+
     const auto biomeA=world::biomeAtWorldPosition(400,-700,seed);
     const auto biomeB=world::biomeAtWorldPosition(400,-700,seed);
     assert(biomeA==biomeB);
@@ -170,6 +199,28 @@ int main() {
     assert(track.seed()==seed);
     assert(track.sampleAt(42.0,sample));
 
+    // Each streamed visual prop receives a matching lightweight collider.
+    world::TilePool propTiles(18U);
+    propTiles.sync(track);
+    std::size_t colliderCount=0U;
+    for(const auto* tile:propTiles.activeTiles())colliderCount+=tile->colliders.size();
+    assert(colliderCount>0U);
+
+    // Small props deflect the vehicle and reduce speed without ending the run.
+    physics::CarController impactCar(track);
+    impactCar.state.speedMph=60.0;
+    const world::PropCollider smallProp{impactCar.state.x,impactCar.state.z,0.45,false};
+    const std::array<world::PropCollider,1> smallProps{smallProp};
+    assert(!impactCar.update(track,physics::DrivingInput{0,true,false},1.0/120.0,smallProps));
+    assert(impactCar.state.speedMph<60.0);
+
+    // A large prop causes the controller to report a crash.
+    physics::CarController crashCar(track);
+    const world::PropCollider largeProp{crashCar.state.x,crashCar.state.z,2.0,true};
+    const std::array<world::PropCollider,1> largeProps{largeProp};
+    assert(crashCar.update(track,physics::DrivingInput{},1.0/120.0,largeProps));
+    assert(crashCar.crashed);
+
     physics::CarState car{};
     const physics::DrivingInput throttle{0,true,false};
     for(int i=0;i<120;++i)physics::updateCarPhysics(car,throttle,1.0/120.0,world::SurfaceType::Asphalt);
@@ -214,12 +265,14 @@ int main() {
     physics::CarState slowOffRoad{};
     slowOffRoad.speedMph=5.0;
     (void)physics::evaluateRoadBoundary(slowOffRoad,1.3,0,7.6,1.0/60.0);
-    assert(slowOffRoad.speedMph>=0.0&&slowOffRoad.speedMph<5.0);
+    // Boundary classification is separate from collision response; leaving
+    // the road alone does not apply an artificial speed penalty.
+    assert(slowOffRoad.speedMph==5.0);
 
     physics::CarState reversingOffRoad{};
     reversingOffRoad.speedMph=-5.0;
     (void)physics::evaluateRoadBoundary(reversingOffRoad,1.3,0,7.6,1.0/60.0);
-    assert(reversingOffRoad.speedMph<=0.0&&reversingOffRoad.speedMph>-5.0);
+    assert(reversingOffRoad.speedMph==-5.0);
 
     std::cout<<"Native core tests passed: seeded switchback road, non-repeating terrain, chunk continuity, streaming and physics.\n";
     return 0;

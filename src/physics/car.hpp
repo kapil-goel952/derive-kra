@@ -1,6 +1,9 @@
 #pragma once
 
 #include "world/track_world.hpp"
+#include "world/tile_pool.hpp"
+
+#include <span>
 
 namespace racing::physics {
 struct DrivingInput { int steer{}; bool throttle{}; bool brake{}; };
@@ -19,7 +22,8 @@ struct CarController {
     double height{}, verticalVelocity{}, pitch{}, bank{};
     bool airborne{}, crashed{};
     explicit CarController(const world::TrackWorld& track);
-    [[nodiscard]] bool update(world::TrackWorld& track, const DrivingInput& input, double deltaTime);
+    [[nodiscard]] bool update(world::TrackWorld& track, const DrivingInput& input, double deltaTime,
+                              std::span<const world::PropCollider> colliders = {});
     void restart(world::TrackWorld& track, std::uint32_t seed, double startDistance = 42.0);
 };
 [[nodiscard]] double normalizeAngle(double angle) noexcept;

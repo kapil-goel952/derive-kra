@@ -10,7 +10,7 @@ namespace racing::physics {
 namespace {
 constexpr double kMaxSteeringAngle=0.46,kSteeringResponse=19,kSteeringReturn=9,kMaxYawRate=0.48;
 constexpr double kYawResponse=14,kReleaseYawResponse=18,kReverseAcceleration=16,kMaxReverseMph=24;
-constexpr double kMaxPhysicsStep=1.0/120.0,kCarBodyBottomOffset=0.325,kOrientationResponse=48;
+constexpr double kMaxPhysicsStep=1.0/120.0,kCarBodyBottomOffset=0.05,kOrientationResponse=48;
 constexpr double kRoadContactEpsilon=0.025,kGravity=22;
 constexpr int kMaxPhysicsSubsteps=8;
 
@@ -111,7 +111,8 @@ CarController::CarController(const world::TrackWorld& track) {
     }
 }
 
-bool CarController::update(world::TrackWorld& track,const DrivingInput& input,double deltaTime) {
+bool CarController::update(world::TrackWorld& track,const DrivingInput& input,double deltaTime,
+                           std::span<const world::PropCollider> colliders) {
     if(crashed)return true;
     const double dt=clamp(deltaTime,0.0,0.05);
     if(dt<=0.0)return false;
@@ -123,6 +124,23 @@ bool CarController::update(world::TrackWorld& track,const DrivingInput& input,do
         // Vehicle movement is deliberately independent of road projection.
         // The exact same engine, steering and braking model runs everywhere.
         updateCarPhysics(state,input,stepTime,world::SurfaceType::Asphalt,1.0,1.0);
+
+        // Circle-vs-circle checks are cheap enough for the fixed 120 Hz step.
+        for(const auto& collider:colliders) {
+            const double dx=state.x-collider.x,dz=state.z-collider.z;
+            const double minimum=collider.radius+1.12;
+            const double distanceSquared=dx*dx+dz*dz;
+            if(distanceSquared>=minimum*minimum)continue;
+            if(collider.crashOnHit) {crashed=true;return true;}
+            const double distance=std::sqrt(std::max(distanceSquared,1.0e-8));
+            const double push=(minimum-distance)+0.025;
+            const double nx=distance>1.0e-4?dx/distance:std::cos(state.worldHeading);
+            const double nz=distance>1.0e-4?dz/distance:-std::sin(state.worldHeading);
+            state.x+=nx*push;state.z+=nz*push;
+            state.speedMph*=0.72;
+            state.yawRate+=((nx*std::cos(state.worldHeading)-nz*std::sin(state.worldHeading))>=0.0?1.0:-1.0)*0.12;
+            break;
+        }
 
         world::TrackProjection projection{};
         const double groundY=groundHeight(state,track,&projection);

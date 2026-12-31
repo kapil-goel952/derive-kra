@@ -111,15 +111,27 @@ Renderer::Renderer() {
     surfaceKindLocation_=shader_.uniform("uSurfaceKind");
     lightLocation_=shader_.uniform("uLightDirection");
     noiseLocation_=shader_.uniform("uNoiseTexture");
+    normalMapLocation_=shader_.uniform("uNormalTexture");
+    normalStrengthLocation_=shader_.uniform("uNormalStrength");
     createNoiseTexture();
+    createNormalMapTexture();
     createCarMesh();
     createHudMesh();
+    constexpr std::size_t particleCount=24U;
+    offRoadParticleVertices_.resize(particleCount*4U);
+    offRoadParticleIndices_.reserve(particleCount*6U);
+    for(std::size_t i=0;i<particleCount;++i) {
+        const auto base=static_cast<std::uint32_t>(i*4U);
+        offRoadParticleIndices_.insert(offRoadParticleIndices_.end(),
+            {base,base+1U,base+2U,base,base+2U,base+3U});
+    }
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_CULL_FACE);
     glCullFace(GL_BACK);
 }
 
 Renderer::~Renderer() {
+    if(normalMapTexture_!=0)glDeleteTextures(1,&normalMapTexture_);
     if(noiseTexture_!=0)glDeleteTextures(1,&noiseTexture_);
 }
 
@@ -139,6 +151,51 @@ void Renderer::createNoiseTexture() {
     glGenTextures(1,&noiseTexture_);
     glBindTexture(GL_TEXTURE_2D,noiseTexture_);
     glTexImage2D(GL_TEXTURE_2D,0,GL_R8,size,size,0,GL_RED,GL_UNSIGNED_BYTE,pixels.data());
+    glGenerateMipmap(GL_TEXTURE_2D);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+    glBindTexture(GL_TEXTURE_2D,0);
+}
+
+
+void Renderer::createNormalMapTexture() {
+    // A small tileable tangent-space normal map is generated once at startup.
+    // This keeps the effect self-contained and avoids shipping large texture assets.
+    constexpr int size=256;
+    constexpr std::uint32_t broadSeed=0x72a4c91dU;
+    constexpr std::uint32_t fineSeed=0x19d3b6e7U;
+    std::vector<float> heights(static_cast<std::size_t>(size*size));
+    std::vector<std::uint8_t> pixels(static_cast<std::size_t>(size*size*3));
+    const auto index=[](int x,int y) {
+        x=(x+size)%size;
+        y=(y+size)%size;
+        return static_cast<std::size_t>(y*size+x);
+    };
+    for(int y=0;y<size;++y) {
+        for(int x=0;x<size;++x) {
+            const double u=static_cast<double>(x)/size;
+            const double v=static_cast<double>(y)/size;
+            const double broad=world::sampleTileableNoise(u*12.0,v*12.0,12,broadSeed);
+            const double fine=world::sampleTileableNoise(u*64.0,v*64.0,64,fineSeed);
+            heights[index(x,y)]=static_cast<float>(broad*0.68+fine*0.32);
+        }
+    }
+    for(int y=0;y<size;++y) {
+        for(int x=0;x<size;++x) {
+            const float dx=(heights[index(x+1,y)]-heights[index(x-1,y)])*0.5F;
+            const float dy=(heights[index(x,y+1)]-heights[index(x,y-1)])*0.5F;
+            const glm::vec3 normal=glm::normalize(glm::vec3(-dx*10.0F,-dy*10.0F,1.0F));
+            const auto offset=index(x,y)*3U;
+            pixels[offset]=static_cast<std::uint8_t>((normal.x*0.5F+0.5F)*255.0F);
+            pixels[offset+1U]=static_cast<std::uint8_t>((normal.y*0.5F+0.5F)*255.0F);
+            pixels[offset+2U]=static_cast<std::uint8_t>((normal.z*0.5F+0.5F)*255.0F);
+        }
+    }
+    glGenTextures(1,&normalMapTexture_);
+    glBindTexture(GL_TEXTURE_2D,normalMapTexture_);
+    glTexImage2D(GL_TEXTURE_2D,0,GL_RGB8,size,size,0,GL_RGB,GL_UNSIGNED_BYTE,pixels.data());
     glGenerateMipmap(GL_TEXTURE_2D);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_REPEAT);
@@ -238,6 +295,8 @@ void Renderer::drawMesh(const GpuMesh& mesh,const glm::mat4& model,int surfaceKi
     glUniformMatrix4fv(modelLocation_,1,GL_FALSE,&model[0][0]);
     glUniformMatrix3fv(normalMatrixLocation_,1,GL_FALSE,&normalMatrix[0][0]);
     glUniform1i(surfaceKindLocation_,surfaceKind);
+    const float normalStrength=surfaceKind==0?0.82F:(surfaceKind==1?0.52F:0.30F);
+    glUniform1f(normalStrengthLocation_,normalStrength);
     mesh.draw();
 }
 
@@ -340,8 +399,12 @@ void Renderer::draw(world::TrackWorld& track,const physics::CarController& car,
     shader_.use();
     glUniform3f(lightLocation_,-0.48F,-0.56F,0.68F);
     glUniform1i(noiseLocation_,0);
+    glUniform1i(normalMapLocation_,1);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D,noiseTexture_);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D,normalMapTexture_);
+    glActiveTexture(GL_TEXTURE0);
     glUniformMatrix4fv(viewProjectionLocation_,1,GL_FALSE,&viewProjection[0][0]);
     drawMesh(terrainGpu_,glm::mat4(1.0F),0);
     for(const auto& [chunkIndex,tile]:activeTiles_) {
@@ -351,8 +414,85 @@ void Renderer::draw(world::TrackWorld& track,const physics::CarController& car,
         drawMesh(tile->props,glm::mat4(1.0F),2);
     }
     drawMesh(carGpu_,carModel(car),2);
+
+    // Biome-specific off-road debris. Nothing is submitted while the car
+    // footprint is on the drivable road surface.
+    world::TrackProjection roadProjection{};
+    const bool onRoad=track.projectPosition(car.state.x,car.state.z,roadProjection,false,0.0)&&
+        std::abs(roadProjection.lateralOffset)<=roadProjection.roadHalfWidth;
+    if(!onRoad) {
+        constexpr std::size_t particleCount=24U;
+        const double time=static_cast<double>(SDL_GetTicks())*0.001;
+        const auto particleBiome=world::biomeAtWorldPosition(car.state.x,car.state.z,track.seed());
+        const glm::vec3 particleColor=particleBiome==world::BiomeId::Desert
+            ?glm::vec3(0.78F,0.61F,0.36F)
+            :particleBiome==world::BiomeId::Snow?glm::vec3(0.91F,0.96F,1.0F)
+            :particleBiome==world::BiomeId::Forest?glm::vec3(0.30F,0.54F,0.22F)
+            :glm::vec3(0.56F,0.51F,0.43F);
+        const glm::vec3 right=glm::normalize(glm::cross(forward,glm::vec3(0,1,0)));
+        const glm::vec3 up(0,1,0);
+        for(std::size_t i=0;i<particleCount;++i) {
+            const double phase=time*2.1+static_cast<double>(i)*2.399963;
+            const double age=std::fmod(time*1.25+static_cast<double>(i)/particleCount,1.0);
+            const double spread=0.25+age*1.35;
+            const glm::vec3 trail=position-forward*static_cast<float>(1.55+age*2.6)+
+                right*static_cast<float>(std::sin(phase)*spread);
+
+            glm::vec3 p0{},p1{},p2{},p3{};
+            if(particleBiome==world::BiomeId::Forest) {
+                // Green terrain kicks up narrow grass/leaf blades close to the ground.
+                const glm::vec3 root=trail+up*static_cast<float>(0.10+0.08*std::sin(phase));
+                const glm::vec3 bladeSide=glm::normalize(right*static_cast<float>(std::cos(phase))+
+                    forward*static_cast<float>(std::sin(phase)))*static_cast<float>(0.035+age*0.018);
+                const glm::vec3 tip=root+up*static_cast<float>(0.32+age*0.48)+
+                    right*static_cast<float>(0.08*std::sin(phase*1.7));
+                p0=root-bladeSide;p1=root+bladeSide;
+                p2=tip+bladeSide*0.22F;p3=tip-bladeSide*0.22F;
+            } else {
+                // Desert and mountain use spreading dust; snow uses finer,
+                // slower flakes that drift higher behind the rear tyres.
+                const bool snow=particleBiome==world::BiomeId::Snow;
+                const float size=snow
+                    ?static_cast<float>(0.045+age*0.07)
+                    :static_cast<float>(0.16+age*(particleBiome==world::BiomeId::Desert?0.52:0.34));
+                const float lift=snow?static_cast<float>(0.20+age*1.35)
+                    :static_cast<float>(0.12+age*0.56);
+                const glm::vec3 center=trail+up*lift+
+                    right*static_cast<float>(0.12*std::cos(phase*1.3));
+                const glm::vec3 side=right*size;
+                const glm::vec3 vertical=up*size*(snow?1.0F:0.78F);
+                p0=center-side-vertical;p1=center+side-vertical;
+                p2=center+side+vertical;p3=center-side+vertical;
+            }
+            const std::size_t base=i*4U;
+            const auto makeVertex=[&](const glm::vec3& point,const glm::vec2& uv) {
+                return world::SurfaceVertex{point,{0,1,0},uv,particleColor};
+            };
+            // Per-quad UVs let the fragment shader soften particle silhouettes
+            // instead of drawing every dust puff/leaf as a hard-edged rectangle.
+            offRoadParticleVertices_[base]=makeVertex(p0,{0.0F,0.0F});
+            offRoadParticleVertices_[base+1U]=makeVertex(p1,{1.0F,0.0F});
+            offRoadParticleVertices_[base+2U]=makeVertex(p2,{1.0F,1.0F});
+            offRoadParticleVertices_[base+3U]=makeVertex(p3,{0.0F,1.0F});
+        }
+        if(!offRoadParticlesUploaded_) {
+            offRoadParticlesGpu_.upload(offRoadParticleVertices_,offRoadParticleIndices_,GL_DYNAMIC_DRAW);
+            offRoadParticlesUploaded_=true;
+        } else {
+            offRoadParticlesGpu_.updateVertices(offRoadParticleVertices_);
+        }
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+        glDepthMask(GL_FALSE);
+        drawMesh(offRoadParticlesGpu_,glm::mat4(1.0F),4);
+        glDepthMask(GL_TRUE);
+        glDisable(GL_BLEND);
+    }
     drawHud(width,height,car.state.speedMph,showTouchHud,distanceMeters,
         bestDistanceMeters,notification);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D,0);
+    glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D,0);
 }
 
