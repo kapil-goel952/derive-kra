@@ -58,6 +58,7 @@ private:
     GLint normalMapLocation_{-1};
     GLint normalStrengthLocation_{-1};
     GpuMesh terrainGpu_;
+    GpuMesh waterGpu_;
     GpuMesh carGpu_;
     GpuMesh offRoadParticlesGpu_;
     std::vector<world::SurfaceVertex> offRoadParticleVertices_;

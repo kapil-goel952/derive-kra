@@ -378,6 +378,7 @@ void Renderer::draw(world::TrackWorld& track,const physics::CarController& car,
         biome.current,track.seed(),track);
     if(terrainRevision_!=terrainBackdrop_.revision()) {
         terrainGpu_.upload(terrainBackdrop_.mesh().vertices,terrainBackdrop_.mesh().indices);
+        waterGpu_.upload(terrainBackdrop_.waterMesh().vertices,terrainBackdrop_.waterMesh().indices);
         terrainRevision_=terrainBackdrop_.revision();
     }
 
@@ -407,6 +408,7 @@ void Renderer::draw(world::TrackWorld& track,const physics::CarController& car,
     glActiveTexture(GL_TEXTURE0);
     glUniformMatrix4fv(viewProjectionLocation_,1,GL_FALSE,&viewProjection[0][0]);
     drawMesh(terrainGpu_,glm::mat4(1.0F),0);
+    drawMesh(waterGpu_,glm::mat4(1.0F),5);
     for(const auto& [chunkIndex,tile]:activeTiles_) {
         (void)chunkIndex;
         drawMesh(tile->road,glm::mat4(1.0F),1);
