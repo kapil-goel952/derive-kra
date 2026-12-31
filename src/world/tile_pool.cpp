@@ -16,6 +16,8 @@ namespace racing::world {
 namespace {
 constexpr std::size_t kMaxPropsPerTile=24U;
 constexpr double kTerrainHalfWidth=240.0;
+constexpr double kCarReferenceLength=4.0;
+constexpr double kCarReferenceWidth=2.0;
 
 enum class PropKind : std::uint8_t {
     Pine,
@@ -196,9 +198,14 @@ void appendProps(TrackTile& tile,const TrackChunk& chunk) {
         else kinds={PropKind::Pine,PropKind::Boulder,PropKind::Mesa};
 
         const PropKind kind=kinds[static_cast<std::size_t>(random.integer(0,2))];
-        const double scale=(kind==PropKind::Pine||kind==PropKind::SnowPine||kind==PropKind::Deciduous)
-            ?1.25+random.next()*0.9:(kind==PropKind::Boulder||kind==PropKind::SnowRock)
-            ?1.35+random.next()*1.15:1.05+random.next()*0.8;
+        const bool isTree=kind==PropKind::Pine||kind==PropKind::SnowPine||kind==PropKind::Deciduous;
+        const bool isRock=kind==PropKind::Boulder||kind==PropKind::SnowRock;
+        // The visible tree height is 3.05 scale units; choose it as a
+        // car-length multiple. Rocks are sized from the 2 m car width.
+        const double scale=isTree
+            ?(kCarReferenceLength*(1.35+random.next()*0.9))/3.05
+            :isRock?(kCarReferenceWidth*(0.55+random.next()*0.85))/1.2
+            :(kCarReferenceLength*(0.30+random.next()*0.22))/2.1;
         const double ground=sampleTerrain(chunk,x,z,point.position.y);
         const double step=2.0;
         const double slopeX=(sampleTerrain(chunk,x+step,z,point.position.y)-sampleTerrain(chunk,x-step,z,point.position.y))/(step*2.0);
