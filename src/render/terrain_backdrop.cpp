@@ -12,16 +12,15 @@
 
 namespace racing::render {
 namespace {
-constexpr int kGridSegments=64;
-constexpr double kRadius=900.0;
-constexpr double kDistribution=3.6;
-constexpr double kRecenterDistance=44.0;
-constexpr double kAmplitudeThreshold=0.8;
+constexpr int kNearGridSegments = 64;
+constexpr double kNearRadius = 144.0;
+constexpr double kMidRadius = 450.0;
+constexpr double kFarRadius = 900.0;
+constexpr int kMidRingRadialSegments = 18;
+constexpr int kFarRingRadialSegments = 16;
+constexpr double kRecenterDistance = 44.0;
+constexpr double kAmplitudeThreshold = 0.8;
 
-[[nodiscard]] double gridCoordinate(int index) {
-    const double normalized=(static_cast<double>(index)/kGridSegments)*2.0-1.0;
-    return kRadius*std::sinh(normalized*kDistribution)/std::sinh(kDistribution);
-} 
 struct WaterClipVertex {
     glm::vec3 position{};
     glm::vec2 uv{};
@@ -29,197 +28,283 @@ struct WaterClipVertex {
     float mask{};
 };
 
+struct TerrainVertexSample {
+    world::SurfaceVertex terrain{};
+    WaterClipVertex water{};
+    world::BiomeId biome{world::BiomeId::Desert};
+};
+
 [[nodiscard]] WaterClipVertex interpolateWaterVertex(
-    const WaterClipVertex& a,const WaterClipVertex& b,float t
+    const WaterClipVertex& a, const WaterClipVertex& b, float t
 ) {
     return {
-        a.position+(b.position-a.position)*t,
-        a.uv+(b.uv-a.uv)*t,
-        a.color+(b.color-a.color)*t,
-        a.mask+(b.mask-a.mask)*t
+        a.position + (b.position - a.position) * t,
+        a.uv + (b.uv - a.uv) * t,
+        a.color + (b.color - a.color) * t,
+        a.mask + (b.mask - a.mask) * t
     };
 }
 
-void appendWaterTriangle(world::CpuMesh& mesh,const std::array<WaterClipVertex,3>& triangle) {
-    constexpr float kWaterThreshold=0.46F;
-    std::array<WaterClipVertex,6> input{},output{};
-    std::copy(triangle.begin(),triangle.end(),input.begin());
-    std::size_t inputCount=triangle.size();
+void appendWaterTriangle(
+    world::CpuMesh& mesh, const std::array<WaterClipVertex, 3>& triangle
+) {
+    constexpr float kWaterThreshold = 0.46F;
+    std::array<WaterClipVertex, 6> input{}, output{};
+    std::copy(triangle.begin(), triangle.end(), input.begin());
+    const std::size_t inputCount = triangle.size();
 
     // Clip the triangle to the continuous river/lake mask. This produces
     // irregular shorelines instead of drawing square water patches per cell.
-    std::size_t outputCount=0U;
-    for(std::size_t i=0;i<inputCount;++i) {
-        const auto& current=input[i];
-        const auto& previous=input[(i+inputCount-1U)%inputCount];
-        const bool currentInside=current.mask>=kWaterThreshold;
-        const bool previousInside=previous.mask>=kWaterThreshold;
-        if(currentInside!=previousInside) {
-            const float denominator=current.mask-previous.mask;
-            const float t=std::abs(denominator)>1.0e-7F
-                ?(kWaterThreshold-previous.mask)/denominator:0.5F;
-            output[outputCount++]=interpolateWaterVertex(previous,current,std::clamp(t,0.0F,1.0F));
+    std::size_t outputCount = 0U;
+    for (std::size_t i = 0; i < inputCount; ++i) {
+        const auto& current = input[i];
+        const auto& previous = input[(i + inputCount - 1U) % inputCount];
+        const bool currentInside = current.mask >= kWaterThreshold;
+        const bool previousInside = previous.mask >= kWaterThreshold;
+        if (currentInside != previousInside) {
+            const float denominator = current.mask - previous.mask;
+            const float t = std::abs(denominator) > 1.0e-7F
+                ? (kWaterThreshold - previous.mask) / denominator : 0.5F;
+            output[outputCount++] = interpolateWaterVertex(
+                previous, current, std::clamp(t, 0.0F, 1.0F));
         }
-        if(currentInside)output[outputCount++]=current;
+        if (currentInside) output[outputCount++] = current;
     }
-    if(outputCount<3U)return;
+    if (outputCount < 3U) return;
 
-    for(std::size_t i=1U;i+1U<outputCount;++i) {
-        const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
-        const std::array<WaterClipVertex,3> face{{output[0],output[i],output[i+1U]}};
-        for(const auto& vertex:face) {
-            mesh.vertices.push_back({vertex.position,{0.0F,1.0F,0.0F},vertex.uv,vertex.color});
+    for (std::size_t i = 1U; i + 1U < outputCount; ++i) {
+        const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+        const std::array<WaterClipVertex, 3> face{{output[0], output[i], output[i + 1U]}};
+        for (const auto& vertex : face) {
+            mesh.vertices.push_back({
+                vertex.position, {0.0F, 1.0F, 0.0F}, vertex.uv, vertex.color
+            });
         }
-        mesh.indices.insert(mesh.indices.end(),{base,base+1U,base+2U});
+        mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U});
     }
 }
 
 [[nodiscard]] glm::vec3 waterColor(world::BiomeId biome) {
-    switch(biome) {
-        case world::BiomeId::Desert:return {0.10F,0.37F,0.43F};
-        case world::BiomeId::Snow:return {0.32F,0.57F,0.69F};
-        case world::BiomeId::Forest:return {0.08F,0.29F,0.31F};
-        case world::BiomeId::Grassland:return {0.15F,0.37F,0.35F};
-        case world::BiomeId::Mountain:return {0.13F,0.34F,0.42F};
+    switch (biome) {
+        case world::BiomeId::Desert: return {0.10F, 0.37F, 0.43F};
+        case world::BiomeId::Snow: return {0.32F, 0.57F, 0.69F};
+        case world::BiomeId::Forest: return {0.08F, 0.29F, 0.31F};
+        case world::BiomeId::Grassland: return {0.15F, 0.37F, 0.35F};
+        case world::BiomeId::Mountain: return {0.13F, 0.34F, 0.42F};
     }
-    return {0.10F,0.32F,0.38F};
+    return {0.10F, 0.32F, 0.38F};
 }
 
+[[nodiscard]] TerrainVertexSample sampleTerrainVertex(
+    double worldX, double worldZ, double amplitude, std::uint32_t worldSeed,
+    const world::TrackWorld& track
+) {
+    world::TrackProjection projection{};
+    const bool hasProjection = track.projectPosition(worldX, worldZ, projection);
+    const auto landform = world::sampleLandformAt(worldX, worldZ, amplitude, worldSeed);
+    const double height = world::terrainSurfaceHeightAt(
+        landform, hasProjection ? &projection : nullptr);
+
+    float waterMask = static_cast<float>(std::max(landform.riverMask, landform.lakeMask));
+    // Do not draw water over the current road corridor. Crossings become
+    // explicit bridge structures in a later road/world-integration pass.
+    if (hasProjection &&
+        std::abs(projection.lateralOffset) <= projection.roadHalfWidth + 14.0) {
+        waterMask = 0.0F;
+    }
+
+    const float u = static_cast<float>(worldX / world::kTerrainNoiseWorldRepeat);
+    const float v = static_cast<float>(worldZ / world::kTerrainNoiseWorldRepeat);
+    const auto& palette = world::biomeDefinition(landform.biome).palette;
+
+    return {
+        {
+            {static_cast<float>(worldX), static_cast<float>(height), static_cast<float>(worldZ)},
+            {0.0F, 1.0F, 0.0F},
+            {u, v},
+            palette.nearTerrain
+        },
+        {
+            {static_cast<float>(worldX), static_cast<float>(landform.waterSurfaceHeight),
+             static_cast<float>(worldZ)},
+            {u, v},
+            waterColor(landform.biome),
+            waterMask
+        },
+        landform.biome
+    };
 }
 
-void TerrainBackdrop::update(double centerX,double centerZ,double groundY,double amplitude,
-                             world::BiomeId biome,std::uint32_t worldSeed,
-                             const world::TrackWorld& track) {
-    const bool rebuild=!initialized_||
-        std::hypot(centerX-lastX_,centerZ-lastZ_)>=kRecenterDistance||
-        std::abs(amplitude-lastAmplitude_)>=kAmplitudeThreshold||
-        biome!=lastBiome_||worldSeed!=lastSeed_;
-    if(!rebuild)return;
+void appendTerrainTriangle(
+    world::CpuMesh& mesh, const std::array<TerrainVertexSample, 3>& triangle
+) {
+    const glm::vec3& a = triangle[0].terrain.position;
+    const glm::vec3& b = triangle[1].terrain.position;
+    const glm::vec3& c = triangle[2].terrain.position;
+    glm::vec3 faceNormal = glm::cross(b - a, c - a);
+    const float normalLengthSquared = glm::dot(faceNormal, faceNormal);
+    if (normalLengthSquared > 1.0e-10F) {
+        faceNormal *= 1.0F / std::sqrt(normalLengthSquared);
+    } else {
+        faceNormal = {0.0F, 1.0F, 0.0F};
+    }
+    if (faceNormal.y < 0.0F) faceNormal = -faceNormal;
 
-    mesh_.clear();
-    waterMesh_.clear();
-    const int stride=kGridSegments+1;
-    const auto count=static_cast<std::size_t>(stride*stride);
-    std::vector<double> heights(count);
-    std::vector<world::LandformSample> landformSamples(count);
-    std::vector<WaterClipVertex> waterGrid(count);
-    std::vector<double> coordinates(static_cast<std::size_t>(stride));
-    std::vector<world::SurfaceVertex> gridVertices(count);
-    for(int i=0;i<=kGridSegments;++i)coordinates[static_cast<std::size_t>(i)]=gridCoordinate(i);
+    // Flat-shaded triangles keep the deliberately low-poly look. The face
+    // slope also shifts steep ground toward the biome's exposed-rock palette.
+    const float slopeMagnitude = std::sqrt(
+        faceNormal.x * faceNormal.x + faceNormal.z * faceNormal.z
+    ) / std::max(std::abs(faceNormal.y), 0.05F);
+    const float exposedRock = std::clamp((slopeMagnitude - 0.24F) * 0.85F, 0.0F, 0.58F);
 
-    for(int row=0;row<=kGridSegments;++row) {
-        for(int column=0;column<=kGridSegments;++column) {
-            const double worldX=centerX+coordinates[static_cast<std::size_t>(column)];
-            const double worldZ=centerZ+coordinates[static_cast<std::size_t>(row)];
-            world::TrackProjection projection{};
-            const bool hasProjection=track.projectPosition(worldX,worldZ,projection);
-            const auto landform=world::sampleLandformAt(worldX,worldZ,amplitude,worldSeed);
-            const auto index=static_cast<std::size_t>(row*stride+column);
-            landformSamples[index]=landform;
-            heights[index]=world::terrainSurfaceHeightAt(
-                landform,hasProjection?&projection:nullptr);
+    const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+    for (const auto& sample : triangle) {
+        auto vertex = sample.terrain;
+        vertex.normal = faceNormal;
+        const auto& palette = world::biomeDefinition(sample.biome).palette;
+        vertex.color = glm::mix(palette.nearTerrain, palette.farTerrain, exposedRock);
+        mesh.vertices.push_back(vertex);
+    }
+    mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U});
+}
 
-            float waterMask=static_cast<float>(std::max(landform.riverMask,landform.lakeMask));
-            // Do not draw water over the current road corridor. Crossings become
-            // explicit bridge structures in a later road/world-integration pass.
-            if(hasProjection&&std::abs(projection.lateralOffset)<=projection.roadHalfWidth+14.0)
-                waterMask=0.0F;
-            const float u=static_cast<float>(worldX/world::kTerrainNoiseWorldRepeat);
-            const float v=static_cast<float>(worldZ/world::kTerrainNoiseWorldRepeat);
-            waterGrid[index]={
-                {static_cast<float>(worldX),static_cast<float>(landform.waterSurfaceHeight),
-                 static_cast<float>(worldZ)},
-                {u,v},waterColor(landform.biome),waterMask
-            };
+template <typename CoordinateAt>
+void appendTerrainGrid(
+    world::CpuMesh& terrainMesh, world::CpuMesh& waterMesh,
+    int columnSegments, int rowSegments, CoordinateAt coordinateAt,
+    double amplitude, std::uint32_t worldSeed, const world::TrackWorld& track
+) {
+    const int stride = columnSegments + 1;
+    std::vector<TerrainVertexSample> vertices(
+        static_cast<std::size_t>(stride * (rowSegments + 1)));
+    for (int row = 0; row <= rowSegments; ++row) {
+        for (int column = 0; column <= columnSegments; ++column) {
+            const glm::dvec2 coordinate = coordinateAt(column, row);
+            vertices[static_cast<std::size_t>(row * stride + column)] =
+                sampleTerrainVertex(coordinate.x, coordinate.y, amplitude, worldSeed, track);
         }
     }
 
-    for(int row=0;row<=kGridSegments;++row) {
-        for(int column=0;column<=kGridSegments;++column) {
-            const int left=std::max(0,column-1),right=std::min(kGridSegments,column+1);
-            const int back=std::max(0,row-1),front=std::min(kGridSegments,row+1);
-            const double dx=coordinates[static_cast<std::size_t>(right)]-
-                coordinates[static_cast<std::size_t>(left)];
-            const double dz=coordinates[static_cast<std::size_t>(front)]-
-                coordinates[static_cast<std::size_t>(back)];
-            const double slopeX=(heights[static_cast<std::size_t>(row*stride+right)]-
-                heights[static_cast<std::size_t>(row*stride+left)])/(dx==0.0?1.0:dx);
-            const double slopeZ=(heights[static_cast<std::size_t>(front*stride+column)]-
-                heights[static_cast<std::size_t>(back*stride+column)])/(dz==0.0?1.0:dz);
-
-            const double worldX=centerX+coordinates[static_cast<std::size_t>(column)];
-            const double worldZ=centerZ+coordinates[static_cast<std::size_t>(row)];
-            const double height=heights[static_cast<std::size_t>(row*stride+column)];
-            const world::BiomeId localBiome=
-                landformSamples[static_cast<std::size_t>(row*stride+column)].biome;
-            const auto& palette=world::biomeDefinition(localBiome).palette;
-
-            // Steep faces shift toward the biome's exposed-rock palette.
-            const double slopeMagnitude=std::sqrt(slopeX*slopeX+slopeZ*slopeZ);
-            const float exposedRock=static_cast<float>(
-                std::clamp((slopeMagnitude-0.24)*0.85,0.0,0.58));
-            const glm::vec3 color=glm::mix(
-                palette.nearTerrain,palette.farTerrain,exposedRock);
-
-            const float u=static_cast<float>(worldX/world::kTerrainNoiseWorldRepeat);
-            const float v=static_cast<float>(worldZ/world::kTerrainNoiseWorldRepeat);
-            gridVertices[static_cast<std::size_t>(row*stride+column)]={
-                {static_cast<float>(worldX),static_cast<float>(height),static_cast<float>(worldZ)},
-                {0.0F,1.0F,0.0F},{u,v},color
-            };
-        }
-    }
-
-    // Duplicate vertices per triangle and assign a single face normal. The
-    // 64x64 terrain grid therefore renders as deliberate low-poly facets.
-    constexpr std::array<std::array<std::uint32_t,3>,2> triangles{{
-        {{0U,static_cast<std::uint32_t>(stride),1U}},
-        {{1U,static_cast<std::uint32_t>(stride),static_cast<std::uint32_t>(stride+1)}}
+    constexpr std::array<std::array<std::uint32_t, 3>, 2> triangles{{
+        {{0U, 0U, 0U}}, // Replaced with cell-relative indices below.
+        {{0U, 0U, 0U}}
     }};
-    const auto triangleCount=static_cast<std::size_t>(kGridSegments*kGridSegments*2);
-    mesh_.vertices.reserve(triangleCount*3U);
-    mesh_.indices.reserve(triangleCount*3U);
-    for(int row=0;row<kGridSegments;++row) {
-        for(int column=0;column<kGridSegments;++column) {
-            const auto cellBase=static_cast<std::uint32_t>(row*stride+column);
-            for(const auto& triangle:triangles) {
-                const std::array<std::uint32_t,3> vertexIndices{{
-                    cellBase+triangle[0],cellBase+triangle[1],cellBase+triangle[2]
-                }};
-                const glm::vec3& a=gridVertices[vertexIndices[0]].position;
-                const glm::vec3& b=gridVertices[vertexIndices[1]].position;
-                const glm::vec3& c=gridVertices[vertexIndices[2]].position;
-                glm::vec3 faceNormal=glm::normalize(glm::cross(b-a,c-a));
-                if(faceNormal.y<0.0F)faceNormal=-faceNormal;
+    (void)triangles;
 
-                const auto base=static_cast<std::uint32_t>(mesh_.vertices.size());
-                for(const auto vertexIndex:vertexIndices) {
-                    auto vertex=gridVertices[vertexIndex];
-                    vertex.normal=faceNormal;
-                    mesh_.vertices.push_back(vertex);
-                }
-                mesh_.indices.insert(mesh_.indices.end(),{base,base+1U,base+2U});
-            }
-        }
-    }
-
-    // Water is built from the same seeded masks and grid as the terrain.
-    // Clipping each triangle gives winding shorelines and keeps the mesh streamed.
-    for(int row=0;row<kGridSegments;++row) {
-        for(int column=0;column<kGridSegments;++column) {
-            const auto cellBase=static_cast<std::uint32_t>(row*stride+column);
-            for(const auto& triangle:triangles) {
-                const std::array<std::uint32_t,3> indices{{
-                    cellBase+triangle[0],cellBase+triangle[1],cellBase+triangle[2]
+    for (int row = 0; row < rowSegments; ++row) {
+        for (int column = 0; column < columnSegments; ++column) {
+            const auto cellBase = static_cast<std::uint32_t>(row * stride + column);
+            const std::array<std::array<std::uint32_t, 3>, 2> cellTriangles{{
+                {{cellBase, cellBase + static_cast<std::uint32_t>(stride), cellBase + 1U}},
+                {{cellBase + 1U, cellBase + static_cast<std::uint32_t>(stride),
+                  cellBase + static_cast<std::uint32_t>(stride + 1)}}
+            }};
+            for (const auto& indices : cellTriangles) {
+                const std::array<TerrainVertexSample, 3> face{{
+                    vertices[indices[0]], vertices[indices[1]], vertices[indices[2]]
                 }};
-                appendWaterTriangle(waterMesh_,{{
-                    waterGrid[indices[0]],waterGrid[indices[1]],waterGrid[indices[2]]
+                appendTerrainTriangle(terrainMesh, face);
+                appendWaterTriangle(waterMesh, {{
+                    face[0].water, face[1].water, face[2].water
                 }});
             }
         }
     }
+}
 
-    lastX_=centerX;lastZ_=centerZ;lastAmplitude_=amplitude;lastBiome_=biome;lastSeed_=worldSeed;
-    initialized_=true;++revision_;
+template <typename CoordinateAt>
+void appendSquareRing(
+    world::CpuMesh& terrainMesh, world::CpuMesh& waterMesh,
+    int tangentialSegments, int radialSegments,
+    double centerX, double centerZ, double innerRadius, double outerRadius,
+    CoordinateAt sideCoordinate,
+    double amplitude, std::uint32_t worldSeed, const world::TrackWorld& track
+) {
+    // Four non-overlapping side strips form a square ring. Each inner edge has
+    // exactly the same samples as the preceding ring's outer edge, avoiding
+    // T-junctions where different LOD densities meet.
+    for (int side = 0; side < 4; ++side) {
+        const auto coordinateAt = [&](int column, int row) {
+            const double along = static_cast<double>(column) /
+                static_cast<double>(tangentialSegments);
+            const double radial = static_cast<double>(row) /
+                static_cast<double>(radialSegments);
+            const double radius = innerRadius + (outerRadius - innerRadius) * radial;
+            return sideCoordinate(side, along, radius, centerX, centerZ);
+        };
+        appendTerrainGrid(
+            terrainMesh, waterMesh, tangentialSegments, radialSegments, coordinateAt,
+            amplitude, worldSeed, track);
+    }
+}
+
+} // namespace
+
+void TerrainBackdrop::update(
+    double centerX, double centerZ, double groundY, double amplitude,
+    world::BiomeId biome, std::uint32_t worldSeed, const world::TrackWorld& track
+) {
+    (void)groundY;
+    const bool rebuild = !initialized_ ||
+        std::hypot(centerX - lastX_, centerZ - lastZ_) >= kRecenterDistance ||
+        std::abs(amplitude - lastAmplitude_) >= kAmplitudeThreshold ||
+        biome != lastBiome_ || worldSeed != lastSeed_;
+    if (!rebuild) return;
+
+    mesh_.clear();
+    waterMesh_.clear();
+
+    // Highest density surrounds the vehicle. Two successively wider rings use
+    // lower geometry density, but all vertices sample the exact same seeded
+    // landform/terrain functions and water masks.
+    appendTerrainGrid(
+        mesh_, waterMesh_, kNearGridSegments, kNearGridSegments,
+        [&](int column, int row) {
+            const double x = (static_cast<double>(column) / kNearGridSegments * 2.0 - 1.0)
+                * kNearRadius;
+            const double z = (static_cast<double>(row) / kNearGridSegments * 2.0 - 1.0)
+                * kNearRadius;
+            return glm::dvec2(centerX + x, centerZ + z);
+        },
+        amplitude, worldSeed, track);
+
+    const auto sideCoordinate = [](int side, double along, double radius,
+                                   double worldCenterX, double worldCenterZ) {
+        switch (side) {
+            case 0: // North: west to east.
+                return glm::dvec2(
+                    worldCenterX + (along * 2.0 - 1.0) * radius,
+                    worldCenterZ + radius);
+            case 1: // East: north to south.
+                return glm::dvec2(
+                    worldCenterX + radius,
+                    worldCenterZ + (1.0 - along * 2.0) * radius);
+            case 2: // South: east to west.
+                return glm::dvec2(
+                    worldCenterX + (1.0 - along * 2.0) * radius,
+                    worldCenterZ - radius);
+            default: // West: south to north.
+                return glm::dvec2(
+                    worldCenterX - radius,
+                    worldCenterZ + (along * 2.0 - 1.0) * radius);
+        }
+    };
+
+    appendSquareRing(
+        mesh_, waterMesh_, kNearGridSegments, kMidRingRadialSegments,
+        centerX, centerZ, kNearRadius, kMidRadius, sideCoordinate,
+        amplitude, worldSeed, track);
+    appendSquareRing(
+        mesh_, waterMesh_, kNearGridSegments, kFarRingRadialSegments,
+        centerX, centerZ, kMidRadius, kFarRadius, sideCoordinate,
+        amplitude, worldSeed, track);
+
+    lastX_ = centerX;
+    lastZ_ = centerZ;
+    lastAmplitude_ = amplitude;
+    lastBiome_ = biome;
+    lastSeed_ = worldSeed;
+    initialized_ = true;
+    ++revision_;
 }
 } // namespace racing::render
