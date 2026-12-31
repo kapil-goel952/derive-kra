@@ -85,23 +85,13 @@ if(RACING_BUILD_GAME)
     else()
         glad_add_library(racing_glad STATIC REPRODUCIBLE API gl:core=4.5)
         find_package(OpenGL REQUIRED)
-        if(WIN32)
-            add_executable(endless_drive WIN32
-                src/main.cpp
-                src/core/application.cpp
-                src/render/mesh.cpp
-                src/render/shader.cpp
-                src/render/terrain_backdrop.cpp
-                src/render/renderer.cpp)
-        else()
-            add_executable(endless_drive
-                src/main.cpp
-                src/core/application.cpp
-                src/render/mesh.cpp
-                src/render/shader.cpp
-                src/render/terrain_backdrop.cpp
-                src/render/renderer.cpp)
-        endif()
+        add_executable(endless_drive
+            src/main.cpp
+            src/core/application.cpp
+            src/render/mesh.cpp
+            src/render/shader.cpp
+            src/render/terrain_backdrop.cpp
+            src/render/renderer.cpp)
         target_include_directories(endless_drive PRIVATE src)
         target_link_libraries(endless_drive PRIVATE racing_core SDL3::SDL3 racing_glad glm::glm OpenGL::GL)
         add_custom_command(TARGET endless_drive POST_BUILD
