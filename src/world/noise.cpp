@@ -31,6 +31,13 @@ namespace {
     return mix64(static_cast<std::uint64_t>(x) ^
         (static_cast<std::uint64_t>(seed) * 0x9e3779b97f4a7c15ULL));
 }
+[[nodiscard]] double unitHash(std::uint64_t value) noexcept {
+    return static_cast<double>(value >> 11U) * (1.0 / 9007199254740992.0);
+}
+[[nodiscard]] double smoothstep(double edge0, double edge1, double value) noexcept {
+    const double t = std::clamp((value - edge0) / (edge1 - edge0), 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
 [[nodiscard]] double gradientDot(
     std::int64_t ix, std::int64_t iy, double dx, double dy, std::uint32_t seed
 ) noexcept {
@@ -65,6 +72,41 @@ namespace {
     value = (value ^ static_cast<std::uint32_t>(y)) * 0x045d9f3bU;
     value ^= value >> 16U;
     return value;
+}
+
+// A bounded heading profile is safer than integrating unbounded random
+// curvature. Each seeded event gradually turns the road, holds the new
+// direction for a while, then eases it back into the next section. Paired
+// transitions create long mountain switchback / S-turn sequences.
+[[nodiscard]] double roadHeadingProfile(double distance, std::uint32_t seed) noexcept {
+    double heading =
+        sampleFractalNoise1D(distance * 0.00165, seed ^ 0x8da6b343U, 3) * 0.62 +
+        sampleFractalNoise1D(distance * 0.00480, seed ^ 0xd8163841U, 2) * 0.27 +
+        sampleFractalNoise1D(distance * 0.0105, seed ^ 0xcb1ab31fU, 2) * 0.11;
+
+    constexpr double eventSpacing = 1400.0;
+    const auto baseEvent = static_cast<std::int64_t>(std::floor(distance / eventSpacing));
+    for (std::int64_t event = baseEvent - 1; event <= baseEvent + 1; ++event) {
+        const auto eventHash = hashLine(event, seed ^ 0x165667b1U);
+        const double jitter = (unitHash(eventHash) - 0.5) * 150.0;
+        const double angle = 2.18 + unitHash(hashLine(event, seed ^ 0x27d4eb2fU)) * 0.32;
+        const double direction =
+            (hashLine(event, seed ^ 0x85ebca6bU) & 1ULL) == 0ULL ? -1.0 : 1.0;
+        const double transitionLength =
+            165.0 + unitHash(hashLine(event, seed ^ 0x243f6a88U)) * 25.0;
+        const double plateauLength =
+            285.0 + unitHash(hashLine(event, seed ^ 0x13198a2eU)) * 155.0;
+        const double center = (static_cast<double>(event) + 0.5) * eventSpacing + jitter;
+        const double start = center - transitionLength - plateauLength * 0.5;
+
+        const double enter = smoothstep(start, start + transitionLength, distance);
+        const double exit = smoothstep(
+            start + transitionLength + plateauLength,
+            start + transitionLength * 2.0 + plateauLength,
+            distance);
+        heading += direction * angle * (enter - exit);
+    }
+    return heading;
 }
 } // namespace
 
@@ -159,16 +201,16 @@ BiomeId biomeAtWorldPosition(double worldX, double worldZ, std::uint32_t seed) n
 }
 
 double roadCurvatureAt(double distance, std::uint32_t seed) noexcept {
-    const double broad = sampleFractalNoise1D(
-        distance * 0.0033, seed ^ 0x8da6b343U, 3);
-    const double medium = sampleFractalNoise1D(
-        distance * 0.0105, seed ^ 0xd8163841U, 2);
-    const double detail = sampleFractalNoise1D(
-        distance * 0.0260, seed ^ 0xcb1ab31fU, 2);
-    const double energy = 0.72 + 0.28 * std::abs(sampleFractalNoise1D(
-        distance * 0.00115, seed ^ 0x165667b1U, 2));
-    const double signal = 0.54 * broad + 0.32 * medium + 0.14 * detail;
-    return std::clamp(signal * 0.027 * energy, -0.017, 0.017);
+    // Curvature is the derivative of a smooth heading profile. This gives
+    // genuinely sharp, but continuous, turns and guarantees identical values
+    // at the end of one chunk and the start of the next.
+    constexpr double derivativeStep = 2.0;
+    constexpr double maximumCurvature = 0.022;
+    const double before = roadHeadingProfile(distance - derivativeStep, seed);
+    const double after = roadHeadingProfile(distance + derivativeStep, seed);
+    return std::clamp(
+        (after - before) / (2.0 * derivativeStep),
+        -maximumCurvature, maximumCurvature);
 }
 
 double terrainHeightAt(
@@ -192,9 +234,15 @@ double terrainHeightAt(
     const double ridges = 1.0 - 2.0 * std::abs(ridgeSource);
     const double detail = sampleFractalNoise2D(
         x * 0.0105, z * 0.0105, seed ^ 0x03707344U, 3);
+    const double landform = sampleFractalNoise2D(
+        x * 0.00105, z * 0.00105, seed ^ 0x91e10da5U, 3);
+    const double mountainMask = smoothstep(-0.12, 0.50, landform);
 
-    const double shape = continental * 0.55 + rolling * 0.22 +
-        ridges * 0.19 + detail * 0.04;
+    // Broad elevation and rolling hills shape the lowlands. Ridged noise
+    // becomes more prominent in rugged regions, producing mountain spines
+    // and valleys without placing a hand-authored terrain chunk.
+    const double shape = continental * 0.46 + rolling * 0.23 +
+        ridges * (0.09 + 0.20 * mountainMask) + detail * 0.04;
     return shape * amplitude;
 }
 
