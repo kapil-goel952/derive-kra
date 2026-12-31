@@ -73,6 +73,7 @@ Renderer::Renderer() {
     noiseLocation_=shader_.uniform("uNoiseTexture");
     createNoiseTexture();
     createCarMesh();
+    createHudMesh();
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_CULL_FACE);
     glCullFace(GL_BACK);
@@ -118,6 +119,21 @@ void Renderer::createCarMesh() {
     carGpu_.upload(vertices,indices);
 }
 
+void Renderer::createHudMesh() {
+    hudVertices_.clear();
+    hudVertices_.reserve(24U);
+    std::vector<std::uint32_t> indices;
+    indices.reserve(36U);
+    appendHudRect(hudVertices_,indices,-0.96F,0.84F,0.42F,0.055F,{0.07F,0.09F,0.10F});
+    appendHudRect(hudVertices_,indices,-0.95F,0.85F,0.40F,0.035F,{0.88F,0.55F,0.16F});
+    const glm::vec3 buttonColor(0.08F,0.11F,0.13F);
+    appendHudRect(hudVertices_,indices,-0.94F,-0.88F,0.18F,0.19F,buttonColor);
+    appendHudRect(hudVertices_,indices,-0.73F,-0.88F,0.18F,0.19F,buttonColor);
+    appendHudRect(hudVertices_,indices,0.55F,-0.88F,0.18F,0.19F,buttonColor);
+    appendHudRect(hudVertices_,indices,0.76F,-0.88F,0.18F,0.19F,buttonColor);
+    hudGpu_.upload(hudVertices_,indices,GL_DYNAMIC_DRAW);
+}
+
 void Renderer::syncWorld(world::TrackWorld& track) {
     tilePool_.sync(track);
     std::vector<std::size_t> activeIndices;
@@ -149,10 +165,11 @@ void Renderer::syncWorld(world::TrackWorld& track) {
     }
 }
 
-void Renderer::drawMesh(const GpuMesh& mesh,const glm::mat4& viewProjection,
-                        const glm::mat4& model,int surfaceKind) {
-    const glm::mat3 normalMatrix=glm::transpose(glm::inverse(glm::mat3(model)));
-    glUniformMatrix4fv(viewProjectionLocation_,1,GL_FALSE,&viewProjection[0][0]);
+void Renderer::drawMesh(const GpuMesh& mesh,const glm::mat4& model,int surfaceKind) {
+    // All current model transforms are rigid (rotation + translation), so the
+    // upper-left 3x3 is already the correct normal matrix. Avoid a matrix inverse
+    // for every terrain, tile and vehicle draw.
+    const glm::mat3 normalMatrix(model);
     glUniformMatrix4fv(modelLocation_,1,GL_FALSE,&model[0][0]);
     glUniformMatrix3fv(normalMatrixLocation_,1,GL_FALSE,&normalMatrix[0][0]);
     glUniform1i(surfaceKindLocation_,surfaceKind);
@@ -172,21 +189,13 @@ void Renderer::appendHudRect(std::vector<world::SurfaceVertex>& vertices,
 
 void Renderer::drawHud(int width,int height,double speedMph,bool showTouchHud) {
     (void)width;(void)height;
-    std::vector<world::SurfaceVertex> vertices;
-    std::vector<std::uint32_t> indices;
-    appendHudRect(vertices,indices,-0.96F,0.84F,0.42F,0.055F,{0.07F,0.09F,0.10F});
     const float fill=static_cast<float>(std::clamp(speedMph/145.0,0.0,1.0))*0.40F;
-    appendHudRect(vertices,indices,-0.95F,0.85F,fill,0.035F,{0.88F,0.55F,0.16F});
-    if(showTouchHud) {
-        const glm::vec3 buttonColor(0.08F,0.11F,0.13F);
-        appendHudRect(vertices,indices,-0.94F,-0.88F,0.18F,0.19F,buttonColor);
-        appendHudRect(vertices,indices,-0.73F,-0.88F,0.18F,0.19F,buttonColor);
-        appendHudRect(vertices,indices,0.55F,-0.88F,0.18F,0.19F,buttonColor);
-        appendHudRect(vertices,indices,0.76F,-0.88F,0.18F,0.19F,buttonColor);
-    }
-    hudGpu_.upload(vertices,indices);
+    hudVertices_[5].position.x=-0.95F+fill;
+    hudVertices_[6].position.x=-0.95F+fill;
+    hudGpu_.updateVertices(hudVertices_);
     glDisable(GL_DEPTH_TEST);
-    drawMesh(hudGpu_,glm::mat4(1.0F),glm::mat4(1.0F),3);
+    // The first two quads are the speed meter; four touch controls follow.
+    hudGpu_.draw(showTouchHud?36:12);
     glEnable(GL_DEPTH_TEST);
 }
 
@@ -235,14 +244,15 @@ void Renderer::draw(world::TrackWorld& track,const physics::CarController& car,
     glUniform1i(noiseLocation_,0);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D,noiseTexture_);
-    drawMesh(terrainGpu_,viewProjection,glm::mat4(1.0F),0);
+    glUniformMatrix4fv(viewProjectionLocation_,1,GL_FALSE,&viewProjection[0][0]);
+    drawMesh(terrainGpu_,glm::mat4(1.0F),0);
     for(const auto& [chunkIndex,tile]:activeTiles_) {
         (void)chunkIndex;
-        drawMesh(tile->road,viewProjection,glm::mat4(1.0F),1);
-        drawMesh(tile->rails,viewProjection,glm::mat4(1.0F),2);
-        drawMesh(tile->props,viewProjection,glm::mat4(1.0F),2);
+        drawMesh(tile->road,glm::mat4(1.0F),1);
+        drawMesh(tile->rails,glm::mat4(1.0F),2);
+        drawMesh(tile->props,glm::mat4(1.0F),2);
     }
-    drawMesh(carGpu_,viewProjection,carModel(car),2);
+    drawMesh(carGpu_,carModel(car),2);
     drawHud(width,height,car.state.speedMph,showTouchHud);
     glBindTexture(GL_TEXTURE_2D,0);
 }
