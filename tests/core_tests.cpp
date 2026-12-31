@@ -174,6 +174,7 @@ int main() {
     const physics::DrivingInput throttle{0,true,false};
     for(int i=0;i<120;++i)physics::updateCarPhysics(car,throttle,1.0/120.0,world::SurfaceType::Asphalt);
     assert(car.speedMph>20.0&&car.speedMph<30.0);
+    assert(car.totalDistanceMeters>0.0);
     const physics::DrivingInput steer{1,false,false};
     for(int i=0;i<120;++i)physics::updateCarPhysics(car,steer,1.0/120.0,world::SurfaceType::Asphalt);
     assert(std::abs(car.worldHeading)>0.01);
