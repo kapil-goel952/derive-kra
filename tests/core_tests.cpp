@@ -88,6 +88,17 @@ int main() {
     assert(!safe.crashed);
     const auto outside=physics::evaluateRoadBoundary(boundaryCar,1.3,0,7.6,1.0/60.0);
     assert(outside.crashed);
+    assert(boundaryCar.speedMph==0.0); // off-road drag must not accelerate a stopped car
+
+    physics::CarState slowOffRoad{};
+    slowOffRoad.speedMph=5.0;
+    (void)physics::evaluateRoadBoundary(slowOffRoad,1.3,0,7.6,1.0/60.0);
+    assert(slowOffRoad.speedMph>=0.0&&slowOffRoad.speedMph<5.0);
+
+    physics::CarState reversingOffRoad{};
+    reversingOffRoad.speedMph=-5.0;
+    (void)physics::evaluateRoadBoundary(reversingOffRoad,1.3,0,7.6,1.0/60.0);
+    assert(reversingOffRoad.speedMph<=0.0&&reversingOffRoad.speedMph>-5.0);
 
     std::cout<<"Native core tests passed: track generation, biome transitions, chunk seams, projection, pooling bounds, terrain clearance, noise and physics.\n";
     return 0;
