@@ -29,7 +29,7 @@ jobs:
         run: python -m pip install jinja2
 
       - name: Configure
-        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DRACING_BUILD_GAME=ON -DRACING_BUILD_TESTS=ON
+        run: cmake -S . -B build -G "Visual Studio 18 2026" -A x64 -DRACING_BUILD_GAME=ON -DRACING_BUILD_TESTS=ON
 
       - name: Build Release executable
         run: cmake --build build --config Release --parallel
@@ -47,7 +47,7 @@ jobs:
       - name: Install SDL3 and OpenGL build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y pkg-config libasound2-dev libpulse-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxinerama-dev libxss-dev libwayland-dev libxkbcommon-dev libegl1-mesa-dev libgl1-mesa-dev libdrm-dev libgbm-dev libudev-dev libdbus-1-dev libibus-1.0-dev libpipewire-0.3-dev libsamplerate0-dev libfreetype-dev libharfbuzz-dev libdecor-0-dev
+          sudo apt-get install -y pkg-config libasound2-dev libpulse-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxinerama-dev libxss-dev libxtst-dev libwayland-dev libxkbcommon-dev libegl1-mesa-dev libgl1-mesa-dev libdrm-dev libgbm-dev libudev-dev libdbus-1-dev libibus-1.0-dev libpipewire-0.3-dev libsamplerate0-dev libfreetype-dev libharfbuzz-dev libdecor-0-dev
 
       - name: Set up Python for GLAD
         uses: actions/setup-python@v5
