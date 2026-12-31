@@ -1,5 +1,6 @@
 #include "render/mesh.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <utility>
 
@@ -26,7 +27,7 @@ void GpuMesh::reset() noexcept {
     if(vao_!=0)glDeleteVertexArrays(1,&vao_);
     vao_=0;vertexBuffer_=0;indexBuffer_=0;indexCount_=0;
 }
-void GpuMesh::upload(const std::vector<world::SurfaceVertex>& vertices,const std::vector<std::uint32_t>& indices) {
+void GpuMesh::upload(const std::vector<world::SurfaceVertex>& vertices,const std::vector<std::uint32_t>& indices,GLenum usage) {
     if(vao_==0)glGenVertexArrays(1,&vao_);
     if(vertexBuffer_==0)glGenBuffers(1,&vertexBuffer_);
     if(indexBuffer_==0)glGenBuffers(1,&indexBuffer_);
@@ -34,10 +35,10 @@ void GpuMesh::upload(const std::vector<world::SurfaceVertex>& vertices,const std
     glBindVertexArray(vao_);
     glBindBuffer(GL_ARRAY_BUFFER,vertexBuffer_);
     glBufferData(GL_ARRAY_BUFFER,static_cast<GLsizeiptr>(vertices.size()*sizeof(world::SurfaceVertex)),
-        vertices.empty()?nullptr:vertices.data(),GL_STATIC_DRAW);
+        vertices.empty()?nullptr:vertices.data(),usage);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,indexBuffer_);
     glBufferData(GL_ELEMENT_ARRAY_BUFFER,static_cast<GLsizeiptr>(indices.size()*sizeof(std::uint32_t)),
-        indices.empty()?nullptr:indices.data(),GL_STATIC_DRAW);
+        indices.empty()?nullptr:indices.data(),usage);
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,sizeof(world::SurfaceVertex),
         reinterpret_cast<const void*>(offsetof(world::SurfaceVertex,position)));
@@ -52,10 +53,19 @@ void GpuMesh::upload(const std::vector<world::SurfaceVertex>& vertices,const std
         reinterpret_cast<const void*>(offsetof(world::SurfaceVertex,color)));
     glBindVertexArray(0);
 }
-void GpuMesh::draw() const {
-    if(vao_==0||indexCount_<=0)return;
+void GpuMesh::updateVertices(const std::vector<world::SurfaceVertex>& vertices) {
+    if(vao_==0||vertexBuffer_==0||vertices.empty())return;
+    glBindBuffer(GL_ARRAY_BUFFER,vertexBuffer_);
+    glBufferSubData(GL_ARRAY_BUFFER,0,
+        static_cast<GLsizeiptr>(vertices.size()*sizeof(world::SurfaceVertex)),vertices.data());
+    glBindBuffer(GL_ARRAY_BUFFER,0);
+}
+void GpuMesh::draw() const { draw(indexCount_); }
+void GpuMesh::draw(GLsizei indexCount) const {
+    const GLsizei count=std::min(indexCount,indexCount_);
+    if(vao_==0||count<=0)return;
     glBindVertexArray(vao_);
-    glDrawElements(GL_TRIANGLES,indexCount_,GL_UNSIGNED_INT,nullptr);
+    glDrawElements(GL_TRIANGLES,count,GL_UNSIGNED_INT,nullptr);
     glBindVertexArray(0);
 }
 } // namespace racing::render
