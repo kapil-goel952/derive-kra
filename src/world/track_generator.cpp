@@ -77,8 +77,8 @@ void TrackGenerator::generateNextChunk(TrackChunk& chunk) {
     chunk.worldSeed = worldSeed_;
     chunk.startDistance = startDistance;
     chunk.roadHalfWidth = clamp(
-        7.42 + sampleFractalNoise1D(startDistance * 0.006, worldSeed_ ^ kWidthSalt, 2) * 0.32,
-        7.0, 7.8);
+        5.45 + sampleFractalNoise1D(startDistance * 0.006, worldSeed_ ^ kWidthSalt, 2) * 0.45,
+        5.0, 5.9);
 
     chunk.points.push_back({
         distance_, glm::dvec3(anchor_.x, elevation_, anchor_.y),
