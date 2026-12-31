@@ -79,22 +79,22 @@ namespace {
 // while the smooth noise layers add smaller natural direction changes.
 [[nodiscard]] double roadHeadingProfile(double distance, std::uint32_t seed) noexcept {
     double heading =
-        sampleFractalNoise1D(distance * 0.00165, seed ^ 0x8da6b343U, 3) * 0.62 +
-        sampleFractalNoise1D(distance * 0.00480, seed ^ 0xd8163841U, 2) * 0.27 +
-        sampleFractalNoise1D(distance * 0.0105, seed ^ 0xcb1ab31fU, 2) * 0.11;
+        sampleFractalNoise1D(distance * 0.00165, seed ^ 0x8da6b343U, 3) * 0.90 +
+        sampleFractalNoise1D(distance * 0.00480, seed ^ 0xd8163841U, 2) * 0.50 +
+        sampleFractalNoise1D(distance * 0.0105, seed ^ 0xcb1ab31fU, 2) * 0.25;
 
-    constexpr double eventSpacing = 1400.0;
+    constexpr double eventSpacing = 900.0;
     const auto baseEvent = static_cast<std::int64_t>(std::floor(distance / eventSpacing));
     for (std::int64_t event = baseEvent - 1; event <= baseEvent + 1; ++event) {
         const auto eventHash = hashLine(event, seed ^ 0x165667b1U);
-        const double jitter = (unitHash(eventHash) - 0.5) * 150.0;
+        const double jitter = (unitHash(eventHash) - 0.5) * 60.0;
         const double angle = 2.18 + unitHash(hashLine(event, seed ^ 0x27d4eb2fU)) * 0.32;
         const double direction =
             (hashLine(event, seed ^ 0x85ebca6bU) & 1ULL) == 0ULL ? -1.0 : 1.0;
         const double transitionLength =
-            180.0 + unitHash(hashLine(event, seed ^ 0x243f6a88U)) * 35.0;
+            170.0 + unitHash(hashLine(event, seed ^ 0x243f6a88U)) * 25.0;
         const double plateauLength =
-            285.0 + unitHash(hashLine(event, seed ^ 0x13198a2eU)) * 155.0;
+            130.0 + unitHash(hashLine(event, seed ^ 0x13198a2eU)) * 75.0;
         const double center = (static_cast<double>(event) + 0.5) * eventSpacing + jitter;
         const double start = center - transitionLength - plateauLength * 0.5;
 
