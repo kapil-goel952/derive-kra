@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+# Native CMake / Visual Studio build output
+/build/
+/build-*/
+/out/
+/.vs/
