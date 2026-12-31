@@ -4,6 +4,7 @@
 #include "world/track_generator.hpp"
 #include "world/track_world.hpp"
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <iostream>
@@ -24,6 +25,9 @@ int main() {
     double minimumHeight=1.0e9,maximumHeight=-1.0e9;
     double maximumCurvature=0.0;
     bool turnedLeft=false,turnedRight=false;
+    bool hasPrevious=false;
+    glm::dvec3 previousEnd{};
+    double previousHeading=0.0;
     for(int index=0;index<120;++index) {
         const auto a=first.generateNextChunk();
         const auto b=second.generateNextChunk();
@@ -34,6 +38,10 @@ int main() {
         assert(a.biome==b.biome);
         assert(a.surface==b.surface);
         assert(a.roadHalfWidth==b.roadHalfWidth);
+        if(hasPrevious) {
+            assert(glm::length(previousEnd-a.points.front().position)<1.0e-8);
+            assert(std::abs(angleDelta(previousHeading,a.points.front().heading))<1.0e-8);
+        }
 
         for(std::size_t i=0;i<a.points.size();++i) {
             assert(glm::length(a.points[i].position-b.points[i].position)<1.0e-9);
@@ -52,20 +60,10 @@ int main() {
             turnedLeft=turnedLeft||curvature>0.001;
             turnedRight=turnedRight||curvature< -0.001;
         }
-        if(index>0) {
-            assert(glm::length(a.points.front().position-b.points.front().position)<1.0e-9);
-        }
-        if(index<119) {
-            const auto nextA=first.generateNextChunk();
-            const auto nextB=second.generateNextChunk();
-            assert(glm::length(nextA.points.front().position-nextB.points.front().position)<1.0e-9);
-            assert(glm::length(a.points.back().position-nextA.points.front().position)<1.0e-8);
-            assert(std::abs(angleDelta(a.points.back().heading,nextA.points.front().heading))<1.0e-8);
-            assert(glm::length(nextA.points.back().position-nextB.points.back().position)<1.0e-9);
-            ++index;
-            minimumHeight=std::min(minimumHeight,nextA.points.back().position.y);
-            maximumHeight=std::max(maximumHeight,nextA.points.back().position.y);
-        }
+        assert(glm::length(a.points.back().position-b.points.back().position)<1.0e-9);
+        previousEnd=a.points.back().position;
+        previousHeading=a.points.back().heading;
+        hasPrevious=true;
     }
     assert(turnedLeft&&turnedRight);
     assert(maximumCurvature>0.004&&maximumCurvature<=0.018);
