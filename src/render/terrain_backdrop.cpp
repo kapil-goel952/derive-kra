@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <tuple>
 #include <vector>
 
 namespace racing::render {
@@ -34,15 +35,37 @@ struct TerrainVertexSample {
     world::BiomeId biome{world::BiomeId::Desert};
 };
 
+[[nodiscard]] bool waterVertexLess(
+    const WaterClipVertex& a, const WaterClipVertex& b
+) noexcept {
+    return std::tie(a.position.x, a.position.y, a.position.z, a.mask) <
+           std::tie(b.position.x, b.position.y, b.position.z, b.mask);
+}
+
+// Always interpolate a shared water edge in the same endpoint order. Adjacent
+// LOD patches traverse their common edge in opposite directions; canonical
+// ordering prevents tiny floating-point differences from opening water seams.
 [[nodiscard]] WaterClipVertex interpolateWaterVertex(
-    const WaterClipVertex& a, const WaterClipVertex& b, float t
+    const WaterClipVertex& a, const WaterClipVertex& b, float threshold
 ) {
+    const WaterClipVertex* first = &a;
+    const WaterClipVertex* second = &b;
+    if (waterVertexLess(b, a)) std::swap(first, second);
+
+    const float denominator = second->mask - first->mask;
+    const float t = std::abs(denominator) > 1.0e-7F
+        ? std::clamp((threshold - first->mask) / denominator, 0.0F, 1.0F)
+        : 0.5F;
     return {
-        a.position + (b.position - a.position) * t,
-        a.uv + (b.uv - a.uv) * t,
-        a.color + (b.color - a.color) * t,
-        a.mask + (b.mask - a.mask) * t
+        first->position + (second->position - first->position) * t,
+        first->uv + (second->uv - first->uv) * t,
+        first->color + (second->color - first->color) * t,
+        first->mask + (second->mask - first->mask) * t
     };
+}
+
+[[nodiscard]] double normalizedGridCoordinate(int index, int segments) noexcept {
+    return (static_cast<double>(index) / static_cast<double>(segments)) * 2.0 - 1.0;
 }
 
 void appendWaterTriangle(
@@ -62,11 +85,8 @@ void appendWaterTriangle(
         const bool currentInside = current.mask >= kWaterThreshold;
         const bool previousInside = previous.mask >= kWaterThreshold;
         if (currentInside != previousInside) {
-            const float denominator = current.mask - previous.mask;
-            const float t = std::abs(denominator) > 1.0e-7F
-                ? (kWaterThreshold - previous.mask) / denominator : 0.5F;
             output[outputCount++] = interpolateWaterVertex(
-                previous, current, std::clamp(t, 0.0F, 1.0F));
+                previous, current, kWaterThreshold);
         }
         if (currentInside) output[outputCount++] = current;
     }
@@ -219,8 +239,7 @@ void appendSquareRing(
     // T-junctions where different LOD densities meet.
     for (int side = 0; side < 4; ++side) {
         const auto coordinateAt = [&](int column, int row) {
-            const double along = static_cast<double>(column) /
-                static_cast<double>(tangentialSegments);
+            const double along = normalizedGridCoordinate(column, tangentialSegments);
             const double radial = static_cast<double>(row) /
                 static_cast<double>(radialSegments);
             const double radius = innerRadius + (outerRadius - innerRadius) * radial;
@@ -254,33 +273,30 @@ void TerrainBackdrop::update(
     appendTerrainGrid(
         mesh_, waterMesh_, kNearGridSegments, kNearGridSegments,
         [&](int column, int row) {
-            const double x = (static_cast<double>(column) / kNearGridSegments * 2.0 - 1.0)
-                * kNearRadius;
-            const double z = (static_cast<double>(row) / kNearGridSegments * 2.0 - 1.0)
-                * kNearRadius;
+            // Use the same normalized boundary coordinates as the rings.
+            // This keeps the near-grid perimeter bit-for-bit coincident with
+            // the adjacent ring's inner edge.
+            const double x = normalizedGridCoordinate(column, kNearGridSegments) * kNearRadius;
+            const double z = normalizedGridCoordinate(row, kNearGridSegments) * kNearRadius;
             return glm::dvec2(centerX + x, centerZ + z);
         },
         amplitude, worldSeed, track);
 
-    const auto sideCoordinate = [](int side, double along, double radius,
+    const auto sideCoordinate = [](int side, double normalized, double radius,
                                    double worldCenterX, double worldCenterZ) {
         switch (side) {
             case 0: // North: west to east.
-                return glm::dvec2(
-                    worldCenterX + (along * 2.0 - 1.0) * radius,
-                    worldCenterZ + radius);
+                return glm::dvec2(worldCenterX + normalized * radius,
+                                  worldCenterZ + radius);
             case 1: // East: north to south.
-                return glm::dvec2(
-                    worldCenterX + radius,
-                    worldCenterZ + (1.0 - along * 2.0) * radius);
+                return glm::dvec2(worldCenterX + radius,
+                                  worldCenterZ - normalized * radius);
             case 2: // South: east to west.
-                return glm::dvec2(
-                    worldCenterX + (1.0 - along * 2.0) * radius,
-                    worldCenterZ - radius);
+                return glm::dvec2(worldCenterX - normalized * radius,
+                                  worldCenterZ - radius);
             default: // West: south to north.
-                return glm::dvec2(
-                    worldCenterX - radius,
-                    worldCenterZ + (along * 2.0 - 1.0) * radius);
+                return glm::dvec2(worldCenterX - radius,
+                                  worldCenterZ + normalized * radius);
         }
     };
 
