@@ -15,6 +15,7 @@ public:
     void reset(std::uint32_t seed);
     void update(double playerDistance);
 
+    [[nodiscard]] std::uint32_t seed() const noexcept { return generator_.seed(); }
     [[nodiscard]] const std::vector<std::unique_ptr<TrackChunk>>& chunks() const noexcept {
         return activeChunks_;
     }
