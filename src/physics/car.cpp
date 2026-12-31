@@ -119,7 +119,8 @@ bool CarController::update(world::TrackWorld& track,const DrivingInput& input,do
 
     for(int step=0;step<steps;++step) {
         world::TrackProjection before{};
-        if(!track.projectPosition(state.x,state.z,before,true,state.distance)) {
+        const bool hasPreferredDistance=state.offRoadTime<=0.0;
+        if(!track.projectPosition(state.x,state.z,before,hasPreferredDistance,state.distance)) {
             // Beyond the indexed road margin, keep the car controllable on the
             // seeded terrain. The driver can turn around and rejoin the road.
             updateCarPhysics(state,input,stepTime,world::SurfaceType::Gravel,0.25,0.30);
@@ -135,7 +136,8 @@ bool CarController::update(world::TrackWorld& track,const DrivingInput& input,do
         const double speedLimit=normalizedLateral>1.0?0.42:(offRoad?0.68:1.0);
         updateCarPhysics(state,input,stepTime,before.surface,traction,speedLimit);
         world::TrackProjection projection{};
-        if(!track.projectPosition(state.x,state.z,projection,true,before.distance)) {
+        if(!track.projectPosition(state.x,state.z,projection,
+            state.offRoadTime<=0.0,before.distance)) {
             height=world::terrainHeightAt(state.x,state.z,world::kWorldTerrainAmplitude,track.seed())
                 -kCarBodyBottomOffset;
             pitch=0.0;bank=0.0;verticalVelocity=0.0;airborne=false;
