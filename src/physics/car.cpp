@@ -1,4 +1,5 @@
 #include "physics/car.hpp"
+#include "world/noise.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -119,9 +120,14 @@ bool CarController::update(world::TrackWorld& track,const DrivingInput& input,do
     for(int step=0;step<steps;++step) {
         world::TrackProjection before{};
         if(!track.projectPosition(state.x,state.z,before,true,state.distance)) {
-            // The projection index has a generous off-road margin; failure here
-            // means the car has left the recoverable simulation area.
-            crashed=true;return true;
+            // Beyond the indexed road margin, keep the car controllable on the
+            // seeded terrain. The driver can turn around and rejoin the road.
+            updateCarPhysics(state,input,stepTime,world::SurfaceType::Gravel,0.25,0.30);
+            height=world::terrainHeightAt(state.x,state.z,world::kWorldTerrainAmplitude,track.seed())
+                -kCarBodyBottomOffset;
+            pitch=0.0;bank=0.0;verticalVelocity=0.0;airborne=false;
+            state.offRoadTime+=stepTime;
+            continue;
         }
         const double normalizedLateral=std::abs(before.lateralOffset)/std::max(1.0,before.roadHalfWidth);
         const bool offRoad=normalizedLateral>kSafeFootprintLimit;
@@ -130,7 +136,11 @@ bool CarController::update(world::TrackWorld& track,const DrivingInput& input,do
         updateCarPhysics(state,input,stepTime,before.surface,traction,speedLimit);
         world::TrackProjection projection{};
         if(!track.projectPosition(state.x,state.z,projection,true,before.distance)) {
-            crashed=true;return true;
+            height=world::terrainHeightAt(state.x,state.z,world::kWorldTerrainAmplitude,track.seed())
+                -kCarBodyBottomOffset;
+            pitch=0.0;bank=0.0;verticalVelocity=0.0;airborne=false;
+            state.offRoadTime+=stepTime;
+            continue;
         }
         state.distance=projection.distance;
         (void)evaluateRoadBoundary(state,projection.lateralOffset/projection.roadHalfWidth,
