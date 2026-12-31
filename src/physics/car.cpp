@@ -49,7 +49,11 @@ void updateCarPhysics(
     else if(input.throttle) speedChange=kEngineAcceleration*dt;
     else if(car.speedMph>0.0) speedChange=-kCoastDeceleration*dt;
     else if(car.speedMph<0.0) speedChange=kCoastDeceleration*dt;
-    car.speedMph=clamp(car.speedMph+speedChange,-kMaxReverseMph,speedLimit);
+    // Reduce excess speed progressively when leaving the road instead of
+    // snapping the vehicle instantly down to the off-road speed target.
+    if(car.speedMph>speedLimit)
+        speedChange-=std::min(45.0,(car.speedMph-speedLimit)*2.0)*dt;
+    car.speedMph=clamp(car.speedMph+speedChange,-kMaxReverseMph,kMaxSpeedMph);
 
     const double target=-static_cast<double>(input.steer)*kMaxSteeringAngle;
     const double steerResponse=input.steer==0?kSteeringReturn:kSteeringResponse;
@@ -67,7 +71,7 @@ void updateCarPhysics(
     const double speedMetresPerSecond=car.speedMph*0.44704;
     car.x+=std::sin(car.worldHeading)*speedMetresPerSecond*dt;
     car.z+=std::cos(car.worldHeading)*speedMetresPerSecond*dt;
-    car.totalDistanceMeters+=std::abs(speedMetresPerSecond)*dt;
+    car.totalDistanceMeters+=std::max(0.0,speedMetresPerSecond)*dt;
 }
 
 BoundaryResult evaluateRoadBoundary(
