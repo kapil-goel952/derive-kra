@@ -35,9 +35,12 @@ constexpr int kMaxPhysicsSubsteps=8;
     const bool hasRoad=track.projectPosition(car.x,car.z,projection,false,0.0);
     if(projectionOut!=nullptr&&hasRoad)*projectionOut=projection;
     const auto biome=world::biomeAtWorldPosition(car.x,car.z,track.seed());
+    // terrainSurfaceHeightAt deliberately lowers the visible ground by the
+    // road-clearance amount so the terrain mesh cannot z-fight with the road.
+    // Physics must add that offset back to contact the actual visible surface.
     return world::terrainSurfaceHeightAt(
         car.x,car.z,0.0,world::kWorldTerrainAmplitude,
-        hasRoad?&projection:nullptr,biome,track.seed());
+        hasRoad?&projection:nullptr,biome,track.seed())+world::kRoadClearance;
 }
 } // namespace
 
