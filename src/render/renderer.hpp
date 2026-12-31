@@ -35,8 +35,8 @@ private:
     void syncWorld(world::TrackWorld& track);
     void createNoiseTexture();
     void createCarMesh();
-    void drawMesh(const GpuMesh& mesh,const glm::mat4& viewProjection,
-                  const glm::mat4& model,int surfaceKind);
+    void createHudMesh();
+    void drawMesh(const GpuMesh& mesh,const glm::mat4& model,int surfaceKind);
     void drawHud(int width,int height,double speedMph,bool showTouchHud);
     static void appendHudRect(std::vector<world::SurfaceVertex>& vertices,
                               std::vector<std::uint32_t>& indices,
@@ -53,6 +53,7 @@ private:
     GpuMesh terrainGpu_;
     GpuMesh carGpu_;
     GpuMesh hudGpu_;
+    std::vector<world::SurfaceVertex> hudVertices_;
     TerrainBackdrop terrainBackdrop_;
     world::TilePool tilePool_{18U};
     std::unordered_map<std::size_t,std::unique_ptr<GpuTile>> activeTiles_;
