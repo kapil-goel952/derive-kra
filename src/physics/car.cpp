@@ -129,6 +129,10 @@ bool CarController::update(world::TrackWorld& track,const DrivingInput& input,do
             (void)evaluateRoadBoundary(state,
                 projection.lateralOffset/std::max(1.0,projection.roadHalfWidth),
                 projection.heading,projection.roadHalfWidth,stepTime);
+            if(std::abs(projection.lateralOffset)<=projection.roadHalfWidth)
+                state.offRoadTime=std::max(0.0,state.offRoadTime-stepTime*2.8);
+            else
+                state.offRoadTime+=stepTime;
         } else {
             state.offRoadTime+=stepTime;
             state.lateralPosition=0.0;
@@ -141,8 +145,6 @@ bool CarController::update(world::TrackWorld& track,const DrivingInput& input,do
             targetPitch=orientation.x;
             targetBank=orientation.y;
             launch=!airborne&&projection.launchRamp&&targetPitch>0.12&&state.speedMph>38.0;
-        } else {
-            state.offRoadTime=std::max(state.offRoadTime,stepTime);
         }
         const double orientationBlend=1.0-std::exp(-kOrientationResponse*stepTime);
         pitch+=normalizeAngle(targetPitch-pitch)*orientationBlend;
