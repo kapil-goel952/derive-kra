@@ -58,8 +58,12 @@ int main() {
     }
 
     assert(nearAxisSamples.size() == 65U);
-    assert(midAxisSamples.size() == 17U);
-    assert(farAxisSamples.size() == 15U);
+    // Both west and east ring faces cross the centre line; exclude the
+    // shared inner/outer boundaries already counted by adjacent zones.
+    assert(midAxisSamples.size() == 34U);
+    // The far ring likewise contributes its interior radial samples on
+    // both sides of the player.
+    assert(farAxisSamples.size() == 30U);
 
     for (const auto index : terrain.indices) {
         assert(index < terrain.vertices.size());
