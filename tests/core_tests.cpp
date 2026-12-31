@@ -179,6 +179,14 @@ int main() {
     for(int i=0;i<120;++i)physics::updateCarPhysics(car,steer,1.0/120.0,world::SurfaceType::Asphalt);
     assert(std::abs(car.worldHeading)>0.01);
 
+    physics::CarState roadDriving{},offRoadDriving{};
+    roadDriving.speedMph=offRoadDriving.speedMph=100.0;
+    const physics::DrivingInput acceleratingTurn{1,true,false};
+    physics::updateCarPhysics(roadDriving,acceleratingTurn,1.0/60.0,world::SurfaceType::Asphalt,1.0,1.0);
+    physics::updateCarPhysics(offRoadDriving,acceleratingTurn,1.0/60.0,world::SurfaceType::Gravel,0.35,0.42);
+    assert(offRoadDriving.speedMph<roadDriving.speedMph);
+    assert(std::abs(offRoadDriving.yawRate)<std::abs(roadDriving.yawRate));
+
     physics::CarState boundaryCar{};
     const auto safe=physics::evaluateRoadBoundary(boundaryCar,0,0,7.6,1.0/60.0);
     assert(!safe.crashed);
