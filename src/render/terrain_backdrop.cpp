@@ -1,6 +1,8 @@
 #include "render/terrain_backdrop.hpp"
 
 #include "world/terrain.hpp"
+#include "world/biomes.hpp"
+#include "world/noise.hpp"
 
 #include <algorithm>
 #include <cmath>
