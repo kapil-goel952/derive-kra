@@ -211,6 +211,8 @@ void appendProps(TrackTile& tile,const TrackChunk& chunk) {
         const glm::vec3 foliage=propColor(kind);
         const glm::vec3 bark(0.34F,0.23F,0.15F);
 
+        double colliderRadius=0.0;
+        bool crashOnHit=false;
         if(kind==PropKind::Pine||kind==PropKind::SnowPine) {
             appendBox(tile.props,origin+glm::dvec3(0,0.8*scale,0),
                 glm::dvec3(0.25*scale,1.6*scale,0.25*scale),yaw,bark,tiltX,tiltZ);
@@ -218,12 +220,15 @@ void appendProps(TrackTile& tile,const TrackChunk& chunk) {
                 0.75*scale,1.7*scale,yaw,foliage);
             appendCone(tile.props,origin+glm::dvec3(0,1.9*scale,0),
                 0.52*scale,1.35*scale,yaw,foliage);
+            colliderRadius=0.34*scale;crashOnHit=true;
         } else if(kind==PropKind::Deciduous) {
             appendBox(tile.props,origin+glm::dvec3(0,0.85*scale,0),
                 glm::dvec3(0.28*scale,1.7*scale,0.28*scale),yaw,bark,tiltX,tiltZ);
             appendRock(tile.props,origin+glm::dvec3(0,2.2*scale,0),1.5*scale,yaw,foliage);
+            colliderRadius=0.38*scale;crashOnHit=true;
         } else if(kind==PropKind::Boulder||kind==PropKind::SnowRock) {
             appendRock(tile.props,origin+glm::dvec3(0,0.55*scale,0),1.25*scale,yaw,foliage);
+            colliderRadius=0.82*scale;crashOnHit=scale>=1.75;
         } else if(kind==PropKind::Cactus) {
             appendBox(tile.props,origin+glm::dvec3(0,1.05*scale,0),
                 glm::dvec3(0.34*scale,2.1*scale,0.34*scale),yaw,foliage);
@@ -231,12 +236,15 @@ void appendProps(TrackTile& tile,const TrackChunk& chunk) {
                 glm::dvec3(0.2*scale,0.9*scale,0.2*scale),yaw,foliage);
             appendBox(tile.props,origin+glm::dvec3(0.36*scale,1.7*scale,0),
                 glm::dvec3(0.2*scale,0.85*scale,0.2*scale),yaw,foliage);
+            colliderRadius=0.38*scale;
         } else {
             appendBox(tile.props,origin+glm::dvec3(0,1.0*scale,0),
                 glm::dvec3(2.4*scale,2.0*scale,2.4*scale),yaw,foliage);
             appendBox(tile.props,origin+glm::dvec3(0,2.15*scale,0),
                 glm::dvec3(3.0*scale,0.3*scale,2.8*scale),yaw,foliage*1.05F);
+            colliderRadius=1.65*scale;crashOnHit=true;
         }
+        if(colliderRadius>0.0)tile.colliders.push_back({x,z,colliderRadius,crashOnHit});
     }
 
     if(std::abs(chunk.turnAngle)>=1.05) {
@@ -269,7 +277,7 @@ std::unique_ptr<TrackTile> TilePool::acquire() {
 }
 void TilePool::release(std::unique_ptr<TrackTile> tile) {
     if(!tile)return;
-    tile->road.clear();tile->rails.clear();tile->props.clear();
+    tile->road.clear();tile->rails.clear();tile->props.clear();tile->colliders.clear();
     if(freeTiles_.size()<capacity_)freeTiles_.push_back(std::move(tile));
 }
 void TilePool::sync(const TrackWorld& world) {
@@ -302,7 +310,7 @@ void TilePool::sync(const TrackWorld& world) {
 
 void TilePool::buildTile(TrackTile& tile,const TrackChunk& chunk) {
     tile.chunkIndex=chunk.index;tile.seed=chunk.seed;tile.biome=chunk.biome;tile.roadHalfWidth=chunk.roadHalfWidth;
-    tile.road.clear();tile.rails.clear();tile.props.clear();
+    tile.road.clear();tile.rails.clear();tile.props.clear();tile.colliders.clear();
     const double texturePhase=std::fmod(std::fmod(chunk.startDistance,12.0)+12.0,12.0)/12.0;
     for(std::size_t index=0;index<chunk.points.size();++index) {
         const auto& point=chunk.points[index];
