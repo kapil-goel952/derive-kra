@@ -54,9 +54,8 @@ physics::DrivingInput Application::readInput() const {
 }
 
 void Application::restart() {
-    const std::uint64_t ticks=SDL_GetTicksNS();
-    const auto seed=static_cast<std::uint32_t>(ticks^(ticks>>32U));
-    car_.restart(track_,seed,42.0);
+    // R restarts the same seeded map; it does not silently create a new world.
+    car_.restart(track_,world::kDefaultWorldSeed,42.0);
     track_.update(0.0);
 }
 
