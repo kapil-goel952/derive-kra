@@ -79,8 +79,10 @@ void Application::loadProgress() {
     SDL_free(preferencePath);
     std::ifstream input(progressPath_);
     double storedBest=0.0;
-    if(input>>storedBest&&std::isfinite(storedBest)&&storedBest>=0.0)
+    if(input>>storedBest&&std::isfinite(storedBest)&&storedBest>=0.0) {
         bestDistanceMeters_=storedBest;
+        lastSavedBestMeters_=storedBest;
+    }
 }
 
 void Application::saveProgress() const {
@@ -115,16 +117,22 @@ void Application::restart() {
 void Application::updateProgress(double frameTime) {
     const double travelled=std::max(0.0,car_.state.distance-42.0);
     raceDistanceMeters_=std::max(raceDistanceMeters_,travelled);
-    if(raceDistanceMeters_>bestDistanceMeters_) {
+    if(raceDistanceMeters_>bestDistanceMeters_)
         bestDistanceMeters_=raceDistanceMeters_;
-        saveProgress();
-    }
+    bool reachedCheckpoint=false;
     while(raceDistanceMeters_>=nextCheckpointMeters_) {
+        reachedCheckpoint=true;
         const auto kilometre=static_cast<unsigned long long>(
             std::llround(nextCheckpointMeters_/1000.0));
         notification_="MILESTONE "+std::to_string(kilometre)+"KM";
         notificationSeconds_=3.0;
         nextCheckpointMeters_+=kCheckpointIntervalMeters;
+    }
+    // Avoid writing the save file every rendered frame while a record grows.
+    // Persist on each checkpoint, after another 25m record gain, and at exit.
+    if(reachedCheckpoint||bestDistanceMeters_-lastSavedBestMeters_>=25.0) {
+        saveProgress();
+        lastSavedBestMeters_=bestDistanceMeters_;
     }
     notificationSeconds_=std::max(0.0,notificationSeconds_-frameTime);
     if(notificationSeconds_<=0.0)notification_.clear();
