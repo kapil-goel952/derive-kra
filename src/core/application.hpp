@@ -13,7 +13,7 @@ namespace racing::render { class Renderer; }
 namespace racing::core {
 class Application {
 public:
-    Application()=default;
+    Application();
     ~Application();
     Application(const Application&)=delete;
     Application& operator=(const Application&)=delete;
