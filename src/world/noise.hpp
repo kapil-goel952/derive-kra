@@ -9,7 +9,7 @@ namespace racing::world {
 // One seed drives the route, terrain, climate fields and roadside placement.
 // Keeping this value in one place makes the current map fully reproducible.
 inline constexpr std::uint32_t kDefaultWorldSeed = 0x5eed1234U;
-inline constexpr double kWorldTerrainAmplitude = 34.0;
+inline constexpr double kWorldTerrainAmplitude = 48.0;
 inline constexpr double kTerrainNoiseWorldRepeat = 96.0;
 
 [[nodiscard]] double sampleTileableNoise(
