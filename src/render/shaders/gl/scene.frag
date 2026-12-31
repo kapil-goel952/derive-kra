@@ -1,4 +1,4 @@
-#version 330 core
+#version 140
 in vec3 vNormal;
 in vec2 vUv;
 in vec3 vColor;
