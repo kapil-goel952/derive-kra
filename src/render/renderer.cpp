@@ -194,6 +194,12 @@ void Renderer::drawHud(int width,int height,double speedMph,bool showTouchHud) {
     hudVertices_[6].position.x=-0.95F+fill;
     hudGpu_.updateVertices(hudVertices_);
     glDisable(GL_DEPTH_TEST);
+    const glm::mat4 identity(1.0F);
+    const glm::mat3 identityNormal(1.0F);
+    glUniformMatrix4fv(viewProjectionLocation_,1,GL_FALSE,&identity[0][0]);
+    glUniformMatrix4fv(modelLocation_,1,GL_FALSE,&identity[0][0]);
+    glUniformMatrix3fv(normalMatrixLocation_,1,GL_FALSE,&identityNormal[0][0]);
+    glUniform1i(surfaceKindLocation_,3);
     // The first two quads are the speed meter; four touch controls follow.
     hudGpu_.draw(showTouchHud?36:12);
     glEnable(GL_DEPTH_TEST);
