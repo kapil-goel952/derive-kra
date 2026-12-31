@@ -8,7 +8,7 @@ uniform int uSurfaceKind;
 out vec4 FragColor;
 void main() {
     if(uSurfaceKind==4) {
-        FragColor=vec4(vColor,0.52);
+        FragColor=vec4(vColor,0.66);
         return;
     }
     if(uSurfaceKind==3) {
