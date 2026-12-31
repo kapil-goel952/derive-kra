@@ -83,7 +83,7 @@ namespace {
         sampleFractalNoise1D(distance * 0.00480, seed ^ 0xd8163841U, 2) * 0.25 +
         sampleFractalNoise1D(distance * 0.0105, seed ^ 0xcb1ab31fU, 2) * 0.06;
 
-    constexpr double eventSpacing = 900.0;
+    constexpr double eventSpacing = 1100.0;
     const auto baseEvent = static_cast<std::int64_t>(std::floor(distance / eventSpacing));
     for (std::int64_t event = baseEvent - 1; event <= baseEvent + 1; ++event) {
         const auto eventHash = hashLine(event, seed ^ 0x165667b1U);
@@ -92,9 +92,9 @@ namespace {
         const double direction =
             (hashLine(event, seed ^ 0x85ebca6bU) & 1ULL) == 0ULL ? -1.0 : 1.0;
         const double transitionLength =
-            170.0 + unitHash(hashLine(event, seed ^ 0x243f6a88U)) * 25.0;
+            320.0 + unitHash(hashLine(event, seed ^ 0x243f6a88U)) * 30.0;
         const double plateauLength =
-            130.0 + unitHash(hashLine(event, seed ^ 0x13198a2eU)) * 75.0;
+            100.0 + unitHash(hashLine(event, seed ^ 0x13198a2eU)) * 90.0;
         const double center = (static_cast<double>(event) + 0.5) * eventSpacing + jitter;
         const double start = center - transitionLength - plateauLength * 0.5;
 
