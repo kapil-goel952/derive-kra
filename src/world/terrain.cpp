@@ -23,10 +23,11 @@ double terrainBlendAt(double lateralDistance, double roadHalfWidth) noexcept {
 
 double terrainSurfaceHeightAt(
     double worldX, double worldZ, double fallbackGroundY, double amplitude,
-    const TrackProjection* projection, BiomeId fallbackBiome
+    const TrackProjection* projection, BiomeId fallbackBiome, std::uint32_t worldSeed
 ) noexcept {
+    (void)fallbackBiome; // Biomes affect the palette and props, not the shared height field.
     if (projection == nullptr) {
-        return fallbackGroundY + terrainHeightAt(worldX, worldZ, amplitude, fallbackBiome) -
+        return fallbackGroundY + terrainHeightAt(worldX, worldZ, amplitude, worldSeed) -
             kRoadClearance;
     }
     const double halfWidth = std::max(0.0, projection->roadHalfWidth);
@@ -36,7 +37,7 @@ double terrainSurfaceHeightAt(
     const double roadY = projection->center.y;
     if (blend <= 0.0) return roadY + bankOffset - kRoadClearance;
     return roadY + bankOffset +
-        terrainHeightAt(worldX, worldZ, amplitude, projection->biome) * blend -
+        terrainHeightAt(worldX, worldZ, amplitude, worldSeed) * blend -
         kRoadClearance;
 }
 
