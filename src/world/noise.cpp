@@ -74,10 +74,9 @@ namespace {
     return value;
 }
 
-// A bounded heading profile is safer than integrating unbounded random
-// curvature. Each seeded event gradually turns the road, holds the new
-// direction for a while, then eases it back into the next section. Paired
-// transitions create long mountain switchback / S-turn sequences.
+// A bounded heading profile prevents the road from curling back across its
+// own earlier path. Seeded turn events create long, near-switchback S-bends,
+// while the smooth noise layers add smaller natural direction changes.
 [[nodiscard]] double roadHeadingProfile(double distance, std::uint32_t seed) noexcept {
     double heading =
         sampleFractalNoise1D(distance * 0.00165, seed ^ 0x8da6b343U, 3) * 0.62 +
@@ -93,7 +92,7 @@ namespace {
         const double direction =
             (hashLine(event, seed ^ 0x85ebca6bU) & 1ULL) == 0ULL ? -1.0 : 1.0;
         const double transitionLength =
-            165.0 + unitHash(hashLine(event, seed ^ 0x243f6a88U)) * 25.0;
+            180.0 + unitHash(hashLine(event, seed ^ 0x243f6a88U)) * 35.0;
         const double plateauLength =
             285.0 + unitHash(hashLine(event, seed ^ 0x13198a2eU)) * 155.0;
         const double center = (static_cast<double>(event) + 0.5) * eventSpacing + jitter;
@@ -106,7 +105,13 @@ namespace {
             distance);
         heading += direction * angle * (enter - exit);
     }
-    return heading;
+
+    // Keeping the heading relative to the initial route direction inside
+    // +/- 1.35 radians guarantees forward progress in world Z. This is a
+    // deliberate first-pass safety constraint until grade-separated U-turns
+    // and explicit road-clearance planning are implemented.
+    constexpr double kHeadingEnvelope = 1.35;
+    return kHeadingEnvelope * std::tanh(heading / kHeadingEnvelope);
 }
 } // namespace
 
