@@ -8,7 +8,7 @@ namespace racing::physics {
 namespace {
 constexpr double kMaxSteeringAngle=0.46,kSteeringResponse=19,kSteeringReturn=9,kMaxYawRate=0.48;
 constexpr double kYawResponse=14,kReleaseYawResponse=18,kReverseAcceleration=16,kMaxReverseMph=24;
-constexpr double kSafeFootprintLimit=0.86,kHardFootprintLimit=1.14;
+constexpr double kSafeFootprintLimit=0.86;
 constexpr double kMaxSpeedMph=145,kEngineAcceleration=28,kServiceBraking=72,kCoastDeceleration=5.5;
 constexpr double kMaxPhysicsStep=1.0/120.0,kCarBodyBottomOffset=0.325,kOrientationResponse=48;
 constexpr double kRoadContactEpsilon=0.025,kGravity=22;
@@ -131,9 +131,11 @@ bool CarController::update(world::TrackWorld& track,const DrivingInput& input,do
             continue;
         }
         const double normalizedLateral=std::abs(before.lateralOffset)/std::max(1.0,before.roadHalfWidth);
-        const bool offRoad=normalizedLateral>kSafeFootprintLimit;
-        const double traction=offRoad?clamp(0.72-(normalizedLateral-0.86)*0.52,0.28,0.72):1.0;
-        const double speedLimit=normalizedLateral>1.0?0.42:(offRoad?0.68:1.0);
+        // Account for the vehicle's half-width: the tyres begin leaving the
+        // drivable surface before the vehicle centre reaches the road edge.
+        const bool offRoad=normalizedLateral>0.66;
+        const double traction=offRoad?clamp(0.72-(normalizedLateral-0.66)*0.52,0.28,0.72):1.0;
+        const double speedLimit=normalizedLateral>0.80?0.42:(offRoad?0.68:1.0);
         updateCarPhysics(state,input,stepTime,before.surface,traction,speedLimit);
         world::TrackProjection projection{};
         if(!track.projectPosition(state.x,state.z,projection,
