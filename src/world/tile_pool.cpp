@@ -14,7 +14,7 @@
 
 namespace racing::world {
 namespace {
-constexpr std::size_t kMaxPropsPerTile=12U;
+constexpr std::size_t kMaxPropsPerTile=24U;
 constexpr double kTerrainHalfWidth=240.0;
 
 enum class PropKind : std::uint8_t {
@@ -31,15 +31,6 @@ enum class PropKind : std::uint8_t {
 
 [[nodiscard]] glm::vec3 toFloat(const glm::dvec3& value) {
     return {static_cast<float>(value.x),static_cast<float>(value.y),static_cast<float>(value.z)};
-}
-[[nodiscard]] double amplitudeFor(BiomeId biome) {
-    switch(biome) {
-        case BiomeId::Desert:return 9.0;
-        case BiomeId::Forest:return 6.0;
-        case BiomeId::Mountain:return 8.0;
-        case BiomeId::Snow:return 7.0;
-    }
-    return 7.0;
 }
 [[nodiscard]] double clamp(double value,double lo,double hi) {
     return std::max(lo,std::min(hi,value));
@@ -159,8 +150,8 @@ void appendRock(CpuMesh& mesh,const glm::dvec3& center,double scale,double yaw,c
 [[nodiscard]] double sampleTerrain(const TrackChunk& chunk,double x,double z,double fallback) {
     TrackProjection projection{};
     const bool hasProjection=projectChunk(chunk,x,z,projection);
-    return terrainSurfaceHeightAt(x,z,fallback,amplitudeFor(chunk.biome),
-        hasProjection?&projection:nullptr,chunk.biome);
+    return terrainSurfaceHeightAt(x,z,fallback,kWorldTerrainAmplitude,
+        hasProjection?&projection:nullptr,chunk.biome,chunk.worldSeed);
 }
 
 [[nodiscard]] glm::vec3 propColor(PropKind kind) {
@@ -180,15 +171,9 @@ void appendRock(CpuMesh& mesh,const glm::dvec3& center,double scale,double yaw,c
 
 void appendProps(TrackTile& tile,const TrackChunk& chunk) {
     SeededRandom random(chunk.seed);
-    std::array<PropKind,3> kinds{};
-    std::size_t kindCount=3;
-    if(chunk.biome==BiomeId::Desert)kinds={PropKind::Cactus,PropKind::Boulder,PropKind::Mesa};
-    else if(chunk.biome==BiomeId::Forest)kinds={PropKind::Pine,PropKind::Deciduous,PropKind::Boulder};
-    else if(chunk.biome==BiomeId::Snow)kinds={PropKind::SnowPine,PropKind::SnowRock,PropKind::SnowRock};
-    else kinds={PropKind::Pine,PropKind::Boulder,PropKind::Mesa};
-
     const double minOffset=chunk.roadHalfWidth+18.0;
     const double maxOffset=kTerrainHalfWidth-12.0;
+
     for(std::size_t index=0;index<kMaxPropsPerTile;++index) {
         if(chunk.points.empty())break;
         const std::size_t sampleIndex=std::min(chunk.points.size()-1U,
@@ -196,13 +181,23 @@ void appendProps(TrackTile& tile,const TrackChunk& chunk) {
         const auto& point=chunk.points[sampleIndex];
         const int side=index%2U==0U?-1:1;
         const double offset=minOffset+std::pow(random.next(),0.78)*(maxOffset-minOffset);
-        const PropKind kind=kinds[static_cast<std::size_t>(random.integer(0,static_cast<int>(kindCount)-1U))];
-        const double scale=(kind==PropKind::Pine||kind==PropKind::SnowPine||kind==PropKind::Deciduous)
-            ?1.25+random.next()*0.9:(kind==PropKind::Boulder||kind==PropKind::SnowRock)
-            ?1.35+random.next()*1.15:1.05+random.next()*0.8;
         const double lateral=offset*side;
         const double x=point.position.x+std::cos(point.heading)*lateral;
         const double z=point.position.z-std::sin(point.heading)*lateral;
+
+        // Choose each prop from the climate field at its own world coordinate.
+        // One streamed chunk can therefore contain multiple natural terrain types.
+        const BiomeId localBiome=biomeAtWorldPosition(x,z,chunk.worldSeed);
+        std::array<PropKind,3> kinds{};
+        if(localBiome==BiomeId::Desert)kinds={PropKind::Cactus,PropKind::Boulder,PropKind::Mesa};
+        else if(localBiome==BiomeId::Forest)kinds={PropKind::Pine,PropKind::Deciduous,PropKind::Boulder};
+        else if(localBiome==BiomeId::Snow)kinds={PropKind::SnowPine,PropKind::SnowRock,PropKind::SnowRock};
+        else kinds={PropKind::Pine,PropKind::Boulder,PropKind::Mesa};
+
+        const PropKind kind=kinds[static_cast<std::size_t>(random.integer(0,2))];
+        const double scale=(kind==PropKind::Pine||kind==PropKind::SnowPine||kind==PropKind::Deciduous)
+            ?1.25+random.next()*0.9:(kind==PropKind::Boulder||kind==PropKind::SnowRock)
+            ?1.35+random.next()*1.15:1.05+random.next()*0.8;
         const double ground=sampleTerrain(chunk,x,z,point.position.y);
         const double step=2.0;
         const double slopeX=(sampleTerrain(chunk,x+step,z,point.position.y)-sampleTerrain(chunk,x-step,z,point.position.y))/(step*2.0);
@@ -246,7 +241,7 @@ void appendProps(TrackTile& tile,const TrackChunk& chunk) {
     if(std::abs(chunk.turnAngle)>=1.05) {
         const PropKind warning=chunk.turnAngle<0?PropKind::ChevronLeft:PropKind::ChevronRight;
         const int side=warning==PropKind::ChevronLeft?1:-1;
-        for(const std::size_t sampleIndex:{1U,3U,5U}) {
+        for(const std::size_t sampleIndex:{8U,16U,24U,32U}) {
             if(sampleIndex>=chunk.points.size())continue;
             const auto& point=chunk.points[sampleIndex];
             const double lateral=(chunk.roadHalfWidth+12.0)*side;
