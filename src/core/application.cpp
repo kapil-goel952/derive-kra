@@ -87,7 +87,8 @@ void Application::loadProgress() {
 
 void Application::saveProgress() const {
     if(progressPath_.empty())return;
-    const std::string temporaryPath=progressPath_+".tmp";
+    std::filesystem::path temporaryPath=progressPath_;
+    temporaryPath+=".tmp";
     {
         std::ofstream output(temporaryPath,std::ios::trunc);
         if(!output)return;
