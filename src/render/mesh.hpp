@@ -14,8 +14,10 @@ public:
     GpuMesh& operator=(const GpuMesh&)=delete;
     GpuMesh(GpuMesh&& other) noexcept;
     GpuMesh& operator=(GpuMesh&& other) noexcept;
-    void upload(const std::vector<world::SurfaceVertex>& vertices,const std::vector<std::uint32_t>& indices);
+    void upload(const std::vector<world::SurfaceVertex>& vertices,const std::vector<std::uint32_t>& indices,GLenum usage=GL_STATIC_DRAW);
+    void updateVertices(const std::vector<world::SurfaceVertex>& vertices);
     void draw() const;
+    void draw(GLsizei indexCount) const;
     void reset() noexcept;
 private:
     GLuint vao_{};
