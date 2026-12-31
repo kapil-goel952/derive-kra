@@ -7,7 +7,7 @@ namespace racing::physics {
 namespace {
 constexpr double kMaxSteeringAngle=0.46,kSteeringResponse=19,kSteeringReturn=9,kMaxYawRate=0.48;
 constexpr double kYawResponse=14,kReleaseYawResponse=18,kReverseAcceleration=16,kMaxReverseMph=24;
-constexpr double kSafeFootprintLimit=0.86,kHardFootprintLimit=1.14,kRecoveryGraceSeconds=0.62;
+constexpr double kSafeFootprintLimit=0.86,kHardFootprintLimit=1.14;
 constexpr double kMaxSpeedMph=145,kEngineAcceleration=28,kServiceBraking=72,kCoastDeceleration=5.5;
 constexpr double kMaxPhysicsStep=1.0/120.0,kCarBodyBottomOffset=0.325,kOrientationResponse=48;
 constexpr double kRoadContactEpsilon=0.025,kGravity=22;
@@ -35,15 +35,20 @@ double normalizeAngle(double angle) noexcept {
     return std::atan2(std::sin(angle),std::cos(angle));
 }
 
-void updateCarPhysics(CarState& car,const DrivingInput& input,double deltaTime,world::SurfaceType surface) noexcept {
-    const double dt=clamp(deltaTime,0.0,0.05),grip=world::surfaceGrip(surface);
+void updateCarPhysics(
+    CarState& car,const DrivingInput& input,double deltaTime,world::SurfaceType surface,
+    double tractionMultiplier,double speedLimitMultiplier
+) noexcept {
+    const double dt=clamp(deltaTime,0.0,0.05);
+    const double grip=world::surfaceGrip(surface)*clamp(tractionMultiplier,0.15,1.0);
+    const double speedLimit=kMaxSpeedMph*clamp(speedLimitMultiplier,0.25,1.0);
     const double speedFactor=clamp(std::sqrt(std::max(std::abs(car.speedMph),1.0)/105.0),0.25,1.35);
     double speedChange=0.0;
     if(input.brake) speedChange=(car.speedMph>0.5?-kServiceBraking:-kReverseAcceleration)*dt;
     else if(input.throttle) speedChange=kEngineAcceleration*dt;
     else if(car.speedMph>0.0) speedChange=-kCoastDeceleration*dt;
     else if(car.speedMph<0.0) speedChange=kCoastDeceleration*dt;
-    car.speedMph=clamp(car.speedMph+speedChange,-kMaxReverseMph,kMaxSpeedMph);
+    car.speedMph=clamp(car.speedMph+speedChange,-kMaxReverseMph,speedLimit);
 
     const double target=-static_cast<double>(input.steer)*kMaxSteeringAngle;
     const double steerResponse=input.steer==0?kSteeringReturn:kSteeringResponse;
@@ -83,14 +88,14 @@ BoundaryResult evaluateRoadBoundary(
         result.roadCondition=extent>1.0?BoundaryResult::RoadCondition::Outside:BoundaryResult::RoadCondition::Shoulder;
         car.offRoadTime+=dt;
         const double deceleration=dt*(result.roadCondition==BoundaryResult::RoadCondition::Outside?34.0:17.0);
-        // Off-road drag must move speed toward zero, never impose a minimum
-        // speed (which previously accelerated slow/stationary cars off-road).
         if(car.speedMph>0.0) car.speedMph=std::max(0.0,car.speedMph-deceleration);
         else if(car.speedMph<0.0) car.speedMph=std::min(0.0,car.speedMph+deceleration);
     } else {
         car.offRoadTime=std::max(0.0,car.offRoadTime-dt*2.8);
     }
-    result.crashed=extent>=kHardFootprintLimit||car.offRoadTime>=kRecoveryGraceSeconds;
+    // Leaving the road is recoverable. Only explicit world/projection failures
+    // or future gameplay hazards should end a run.
+    result.crashed=false;
     return result;
 }
 
@@ -113,14 +118,23 @@ bool CarController::update(world::TrackWorld& track,const DrivingInput& input,do
 
     for(int step=0;step<steps;++step) {
         world::TrackProjection before{};
-        if(!track.projectPosition(state.x,state.z,before,true,state.distance)){crashed=true;return true;}
-        updateCarPhysics(state,input,stepTime,before.surface);
+        if(!track.projectPosition(state.x,state.z,before,true,state.distance)) {
+            // The projection index has a generous off-road margin; failure here
+            // means the car has left the recoverable simulation area.
+            crashed=true;return true;
+        }
+        const double normalizedLateral=std::abs(before.lateralOffset)/std::max(1.0,before.roadHalfWidth);
+        const bool offRoad=normalizedLateral>kSafeFootprintLimit;
+        const double traction=offRoad?clamp(0.72-(normalizedLateral-0.86)*0.52,0.28,0.72):1.0;
+        const double speedLimit=normalizedLateral>1.0?0.42:(offRoad?0.68:1.0);
+        updateCarPhysics(state,input,stepTime,before.surface,traction,speedLimit);
         world::TrackProjection projection{};
-        if(!track.projectPosition(state.x,state.z,projection,true,before.distance)){crashed=true;return true;}
+        if(!track.projectPosition(state.x,state.z,projection,true,before.distance)) {
+            crashed=true;return true;
+        }
         state.distance=projection.distance;
-        const auto boundary=evaluateRoadBoundary(state,projection.lateralOffset/projection.roadHalfWidth,
+        (void)evaluateRoadBoundary(state,projection.lateralOffset/projection.roadHalfWidth,
             projection.heading,projection.roadHalfWidth,stepTime);
-        if(boundary.crashed){crashed=true;return true;}
 
         const double roadY=roadHeightUnderCar(projection);
         const double groundedRootY=roadY-kCarBodyBottomOffset;
