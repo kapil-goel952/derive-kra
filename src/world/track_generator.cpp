@@ -1,20 +1,27 @@
 #include "world/track_generator.hpp"
 
-#include "world/biomes.hpp"
+#include "world/noise.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <numbers>
-#include <vector>
 
 namespace racing::world {
 namespace {
-constexpr int kSampleCount = 16;
-constexpr std::uint32_t kTransitionSalt = 0x6b8b4567U;
-constexpr std::uint32_t kPieceSalt = 0x02e5be93U;
+constexpr int kSamplesPerChunk = 40;
+constexpr double kChunkLength = 160.0;
+constexpr double kSampleSpacing = kChunkLength / kSamplesPerChunk;
+constexpr double kMaximumRoadGrade = 0.19;
+constexpr std::uint32_t kChunkSalt = 0x1f123bb5U;
+constexpr std::uint32_t kWidthSalt = 0x02e5be93U;
+constexpr std::uint32_t kSurfaceSalt = 0x6b8b4567U;
 
 [[nodiscard]] double normalizeAngle(double angle) noexcept {
     return std::atan2(std::sin(angle), std::cos(angle));
+}
+
+[[nodiscard]] double clamp(double value, double minimum, double maximum) noexcept {
+    return std::max(minimum, std::min(maximum, value));
 }
 
 [[nodiscard]] glm::dvec3 surfaceNormal(double heading, double pitch, double bank) {
@@ -27,41 +34,27 @@ constexpr std::uint32_t kPieceSalt = 0x02e5be93U;
         -ch * sp * cb + sh * sb
     ));
 }
+
+[[nodiscard]] SurfaceType surfaceFor(BiomeId biome, double variation) noexcept {
+    switch (biome) {
+        case BiomeId::Desert:
+            return variation > 0.30 ? SurfaceType::Gravel : SurfaceType::Asphalt;
+        case BiomeId::Snow:
+            return variation > -0.20 ? SurfaceType::Ice : SurfaceType::Asphalt;
+        case BiomeId::Forest:
+            return variation > 0.48 ? SurfaceType::Mud : SurfaceType::Asphalt;
+        case BiomeId::Mountain:
+            return variation > -0.05 ? SurfaceType::Gravel : SurfaceType::Asphalt;
+    }
+    return SurfaceType::Asphalt;
+}
 } // namespace
 
 TrackGenerator::TrackGenerator(std::uint32_t seed)
-    : worldSeed_(seed), biomeRandom_(deriveSeed(seed, kTransitionSalt)) {
-    currentBiome_ = allBiomeIds()[static_cast<std::size_t>(biomeRandom_.integer(0, 3))];
-    regionTarget_ = chooseRegionLength();
-}
-
-int TrackGenerator::chooseRegionLength() {
-    const auto& biome = biomeDefinition(currentBiome_);
-    return biomeRandom_.integer(biome.regionMinPieces, biome.regionMaxPieces);
-}
-
-bool TrackGenerator::advanceBiomeRegion(BiomeId& previous) {
-    if (piecesInRegion_ < regionTarget_) {
-        return false;
-    }
-    std::vector<BiomeId> choices;
-    for (const auto id : allBiomeIds()) {
-        if (id != currentBiome_) choices.push_back(id);
-    }
-    previous = currentBiome_;
-    currentBiome_ = choices[static_cast<std::size_t>(
-        biomeRandom_.integer(0, static_cast<int>(choices.size()) - 1)
-    )];
-    piecesInRegion_ = 0;
-    regionTarget_ = chooseRegionLength();
-    return true;
-}
-
-double TrackGenerator::adjustedWeight(
-    const TrackPieceDefinition& piece, int difficultyLimit
-) const {
-    const double penalty = 1.0 + static_cast<double>(piece.difficulty - 1) * 0.16;
-    return piece.weight * (piece.difficulty <= difficultyLimit ? 1.0 : 0.05) / penalty;
+    : worldSeed_(seed) {
+    previousBiome_ = biomeAtWorldPosition(anchor_.x, anchor_.y, worldSeed_);
+    elevation_ = terrainHeightAt(
+        anchor_.x, anchor_.y, kWorldTerrainAmplitude, worldSeed_);
 }
 
 TrackChunk TrackGenerator::generateNextChunk() {
@@ -71,145 +64,68 @@ TrackChunk TrackGenerator::generateNextChunk() {
 }
 
 void TrackGenerator::generateNextChunk(TrackChunk& chunk) {
-    BiomeId previous = currentBiome_;
-    const bool transitioned = advanceBiomeRegion(previous);
-    const auto& biome = biomeDefinition(currentBiome_);
-    SeededRandom random(deriveSeed(
-        worldSeed_, static_cast<std::uint32_t>(nextChunkIndex_) ^ kPieceSalt
-    ));
-
-    const int difficultyLimit = std::min(5, 2 + static_cast<int>(nextChunkIndex_ / 8U));
-    std::vector<TrackPieceDefinition> candidates;
-    candidates.reserve(biome.pieces.size());
-    for (const auto& piece : biome.pieces) {
-        if (piece.difficulty > difficultyLimit || piece.id == lastPieceId_) continue;
-        const int direction = (piece.exitAngle > 0.0) - (piece.exitAngle < 0.0);
-        if (direction != 0 && direction == lastTurnDirection_ && std::abs(piece.exitAngle) > 0.16) {
-            continue;
-        }
-        candidates.push_back(piece);
-    }
-    if (candidates.empty()) candidates = biome.pieces;
-
-    const auto& piece = random.pickWeighted(candidates, [this, difficultyLimit](const auto& candidate) {
-        return adjustedWeight(candidate, difficultyLimit);
-    });
-
-    buildChunkPath(chunk, piece);
-    chunk.index = nextChunkIndex_;
-    chunk.biome = currentBiome_;
-    chunk.hasTransition = transitioned;
-    chunk.transitionFrom = previous;
-    chunk.definitionId = piece.id;
-    chunk.surface = piece.surface;
-    chunk.roadHalfWidth = piece.roadHalfWidth;
-    chunk.turnAngle = piece.exitAngle;
-    chunk.seed = deriveSeed(worldSeed_, static_cast<std::uint32_t>(nextChunkIndex_) + 0x1f123bb5U);
-    bakeSurfaceSegments(chunk);
-
-    lastPieceId_ = piece.id;
-    lastTurnDirection_ = std::abs(piece.exitAngle) > 0.04
-        ? ((piece.exitAngle > 0.0) - (piece.exitAngle < 0.0)) : 0;
-    ++piecesInRegion_;
-    ++nextChunkIndex_;
-}
-
-void TrackGenerator::buildChunkPath(
-    TrackChunk& chunk, const TrackPieceDefinition& piece
-) {
-    const double length = piece.length;
-    const double endX = piece.curve * piece.roadHalfWidth * 0.78;
-    const glm::dvec2 p0(0.0, 0.0);
-    const glm::dvec2 p1(0.0, length * 0.34);
-    const glm::dvec2 p2(
-        endX - std::sin(piece.exitAngle) * length * 0.34,
-        length - std::cos(piece.exitAngle) * length * 0.34
-    );
-    const glm::dvec2 p3(endX, length);
-    const double cosHeading = std::cos(heading_);
-    const double sinHeading = std::sin(heading_);
     const double startDistance = distance_;
-    const double startElevation = elevation_;
-    const glm::dvec2 start = anchor_;
-    glm::dvec2 previous = start;
-    const std::size_t profile = nextChunkIndex_ % 18U;
-    const double verticalDelta = profile == 5U ? 26.0
-        : profile == 6U ? -26.0
-        : profile == 12U ? 20.0
-        : profile == 13U ? -20.0 : 0.0;
-    const bool launchRamp = profile == 12U;
-    double previousHeading = heading_;
+    const double startHeading = heading_;
+    const glm::dvec2 startPosition = anchor_;
 
     chunk.points.clear();
-    chunk.points.reserve(kSampleCount + 1U);
+    chunk.surfaceSegments.clear();
+    chunk.points.reserve(static_cast<std::size_t>(kSamplesPerChunk + 1));
+    chunk.index = nextChunkIndex_;
+    chunk.definitionId = "continuous-noise-road";
+    chunk.seed = deriveSeed(worldSeed_, static_cast<std::uint32_t>(nextChunkIndex_) + kChunkSalt);
+    chunk.worldSeed = worldSeed_;
+    chunk.startDistance = startDistance;
+    chunk.roadHalfWidth = clamp(
+        7.42 + sampleFractalNoise1D(startDistance * 0.006, worldSeed_ ^ kWidthSalt, 2) * 0.32,
+        7.0, 7.8);
+
     chunk.points.push_back({
-        distance_, glm::dvec3(anchor_.x, startElevation, anchor_.y),
-        heading_, 0.0, 0.0, launchRamp
+        distance_, glm::dvec3(anchor_.x, elevation_, anchor_.y),
+        heading_, 0.0, 0.0, false
     });
 
-    for (int index = 1; index <= kSampleCount; ++index) {
-        const double t = static_cast<double>(index) / kSampleCount;
-        const double inverse = 1.0 - t;
-        const double inverseSquared = inverse * inverse;
-        const double tSquared = t * t;
+    for (int sample = 1; sample <= kSamplesPerChunk; ++sample) {
+        const double midpointDistance = distance_ + kSampleSpacing * 0.5;
+        const double curvature = roadCurvatureAt(midpointDistance, worldSeed_);
+        const double midpointHeading = heading_ + curvature * (kSampleSpacing * 0.5);
 
-        const double localX =
-            inverseSquared * inverse * p0.x +
-            3.0 * inverseSquared * t * p1.x +
-            3.0 * inverse * tSquared * p2.x +
-            tSquared * t * p3.x +
-            piece.sway * std::sin(std::numbers::pi * t) * std::sin(2.0 * std::numbers::pi * t);
+        anchor_.x += std::sin(midpointHeading) * kSampleSpacing;
+        anchor_.y += std::cos(midpointHeading) * kSampleSpacing;
+        heading_ = normalizeAngle(heading_ + curvature * kSampleSpacing);
+        distance_ += kSampleSpacing;
 
-        const double localZ =
-            inverseSquared * inverse * p0.y +
-            3.0 * inverseSquared * t * p1.y +
-            3.0 * inverse * tSquared * p2.y +
-            tSquared * t * p3.y;
-
-        const glm::dvec2 world(
-            start.x + localX * cosHeading + localZ * sinHeading,
-            start.y - localX * sinHeading + localZ * cosHeading
-        );
-        distance_ += glm::length(world - previous);
-
-        const double swayDerivative = piece.sway * (
-            std::numbers::pi * std::cos(std::numbers::pi * t) * std::sin(2.0 * std::numbers::pi * t) +
-            2.0 * std::numbers::pi * std::sin(std::numbers::pi * t) * std::cos(2.0 * std::numbers::pi * t)
-        );
-        const double tangentX =
-            3.0 * inverseSquared * (p1.x - p0.x) +
-            6.0 * inverse * t * (p2.x - p1.x) +
-            3.0 * tSquared * (p3.x - p2.x) +
-            swayDerivative;
-        const double tangentZ =
-            3.0 * inverseSquared * (p1.y - p0.y) +
-            6.0 * inverse * t * (p2.y - p1.y) +
-            3.0 * tSquared * (p3.y - p2.y);
-
-        const double sampleHeading = normalizeAngle(heading_ + std::atan2(tangentX, tangentZ));
-        const double headingChange = normalizeAngle(sampleHeading - previousHeading);
-        const double bank = std::clamp(
-            (piece.exitAngle * 0.55 + headingChange * 5.0) * std::sin(std::numbers::pi * t),
-            -0.32, 0.32
-        );
-        const double smoothHeight = t * t * (3.0 - 2.0 * t);
-        const double y = startElevation + verticalDelta * smoothHeight;
-        const double pitch = std::atan2(verticalDelta * 6.0 * t * (1.0 - t), length);
+        const double previousElevation = elevation_;
+        const double targetElevation = terrainHeightAt(
+            anchor_.x, anchor_.y, kWorldTerrainAmplitude, worldSeed_);
+        const double maximumRise = kSampleSpacing * kMaximumRoadGrade;
+        elevation_ += clamp(targetElevation - elevation_, -maximumRise, maximumRise);
+        const double pitch = std::atan2(elevation_ - previousElevation, kSampleSpacing);
+        const double bank = clamp(std::atan(curvature * 18.0), -0.30, 0.30);
 
         chunk.points.push_back({
-            distance_, glm::dvec3(world.x, y, world.y),
-            sampleHeading, pitch, bank, launchRamp
+            distance_, glm::dvec3(anchor_.x, elevation_, anchor_.y),
+            heading_, pitch, bank, false
         });
-        previousHeading = sampleHeading;
-        previous = world;
     }
 
-    const double exitAngle = std::atan2(p3.x - p2.x, p3.y - p2.y);
-    anchor_ = previous;
-    heading_ = normalizeAngle(heading_ + exitAngle);
-    elevation_ = startElevation + verticalDelta;
-    chunk.startDistance = startDistance;
     chunk.endDistance = distance_;
+    chunk.turnAngle = normalizeAngle(heading_ - startHeading);
+
+    const auto& middle = chunk.points[chunk.points.size() / 2U];
+    chunk.biome = biomeAtWorldPosition(middle.position.x, middle.position.z, worldSeed_);
+    chunk.transitionFrom = previousBiome_;
+    chunk.hasTransition = chunk.biome != previousBiome_;
+    previousBiome_ = chunk.biome;
+
+    const double surfaceVariation = sampleFractalNoise1D(
+        startDistance * 0.0075, worldSeed_ ^ kSurfaceSalt, 2);
+    chunk.surface = surfaceFor(chunk.biome, surfaceVariation);
+
+    bakeSurfaceSegments(chunk);
+    ++nextChunkIndex_;
+
+    (void)startPosition;
 }
 
 void TrackGenerator::bakeSurfaceSegments(TrackChunk& chunk) {
