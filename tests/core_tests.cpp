@@ -1,0 +1,226 @@
+#include "physics/car.hpp"
+#include "world/noise.hpp"
+#include "world/terrain.hpp"
+#include "world/track_generator.hpp"
+#include "world/track_world.hpp"
+
+#include <algorithm>
+#include <cassert>
+#include <cmath>
+#include <iostream>
+
+using namespace racing;
+
+namespace {
+[[nodiscard]] double angleDelta(double a,double b) {
+    return std::atan2(std::sin(b-a),std::cos(b-a));
+}
+}
+
+int main() {
+    constexpr std::uint32_t seed=world::kDefaultWorldSeed;
+    world::TrackGenerator first(seed),second(seed);
+    assert(first.seed()==seed&&second.seed()==seed);
+
+    double minimumHeight=1.0e9,maximumHeight=-1.0e9;
+    double maximumCurvature=0.0;
+    bool turnedLeft=false,turnedRight=false;
+    bool hasPrevious=false;
+    glm::dvec3 previousEnd{};
+    double previousHeading=0.0;
+    for(int index=0;index<300;++index) {
+        const auto a=first.generateNextChunk();
+        const auto b=second.generateNextChunk();
+        assert(a.definitionId=="continuous-noise-road");
+        assert(a.worldSeed==seed&&b.worldSeed==seed);
+        assert(a.points.size()==41U);
+        assert(a.surfaceSegments.size()==40U);
+        assert(a.biome==b.biome);
+        assert(a.surface==b.surface);
+        assert(a.roadHalfWidth==b.roadHalfWidth);
+        assert(a.roadHalfWidth>=5.0&&a.roadHalfWidth<=5.9);
+        if(hasPrevious) {
+            assert(glm::length(previousEnd-a.points.front().position)<1.0e-8);
+            assert(std::abs(angleDelta(previousHeading,a.points.front().heading))<1.0e-8);
+        }
+
+        for(std::size_t i=0;i<a.points.size();++i) {
+            assert(glm::length(a.points[i].position-b.points[i].position)<1.0e-9);
+            minimumHeight=std::min(minimumHeight,a.points[i].position.y);
+            maximumHeight=std::max(maximumHeight,a.points[i].position.y);
+            if(i==0U)continue;
+
+            const auto& previous=a.points[i-1U];
+            const auto& current=a.points[i];
+            const double span=current.distance-previous.distance;
+            assert(std::abs(span-4.0)<1.0e-9);
+            const double grade=std::abs(current.position.y-previous.position.y)/span;
+            assert(grade<=0.191);
+            const double curvature=angleDelta(previous.heading,current.heading)/span;
+            maximumCurvature=std::max(maximumCurvature,std::abs(curvature));
+            turnedLeft=turnedLeft||curvature>0.001;
+            turnedRight=turnedRight||curvature< -0.001;
+            // Even the deliberately tight switchback transitions remain
+            // continuous enough for the car and road mesh.
+            assert(std::abs(angleDelta(previous.heading,current.heading))<0.10);
+            // The route remains forward-progressing in its initial axis, so
+            // seeded sharp bends cannot fold back over an earlier section.
+            assert(current.position.z>previous.position.z);
+            assert(std::abs(current.heading)<1.40);
+        }
+        assert(glm::length(a.points.back().position-b.points.back().position)<1.0e-9);
+        previousEnd=a.points.back().position;
+        previousHeading=a.points.back().heading;
+        hasPrevious=true;
+    }
+    assert(turnedLeft&&turnedRight);
+    assert(maximumCurvature>0.012&&maximumCurvature<=0.0221);
+    assert(maximumHeight-minimumHeight>12.0);
+
+    world::TrackGenerator poolGenerator(0x12345678U);
+    world::TrackChunk reusableChunk;
+    poolGenerator.generateNextChunk(reusableChunk);
+    const auto pointCapacity=reusableChunk.points.capacity();
+    const auto segmentCapacity=reusableChunk.surfaceSegments.capacity();
+    for(int index=0;index<24;++index) {
+        poolGenerator.generateNextChunk(reusableChunk);
+        assert(reusableChunk.points.capacity()==pointCapacity);
+        assert(reusableChunk.surfaceSegments.capacity()==segmentCapacity);
+    }
+
+    const double tileableA=world::sampleTileableNoise(0.0,3.25,16,7U);
+    const double tileableB=world::sampleTileableNoise(16.0,3.25,16,7U);
+    assert(std::abs(tileableA-tileableB)<1.0e-12);
+
+    world::TrackGenerator alternateSeed(seed+1U);
+    const auto alternateChunk=alternateSeed.generateNextChunk();
+    const auto baselineChunk=world::TrackGenerator(seed).generateNextChunk();
+    assert(alternateChunk.worldSeed!=baselineChunk.worldSeed);
+    bool differentSeedRoute=false;
+    for(std::size_t i=0;i<alternateChunk.points.size();++i) {
+        if(glm::length(alternateChunk.points[i].position-baselineChunk.points[i].position)>1.0e-5) {
+            differentSeedRoute=true;
+            break;
+        }
+    }
+    assert(differentSeedRoute);
+
+    const double noiseA=world::sampleGradientNoise2D(123.5,-47.25,seed);
+    const double noiseB=world::sampleGradientNoise2D(123.5,-47.25,seed);
+    const double noiseOtherSeed=world::sampleGradientNoise2D(123.5,-47.25,seed+1U);
+    assert(std::abs(noiseA-noiseB)<1.0e-12);
+    assert(std::abs(noiseA-noiseOtherSeed)>1.0e-5);
+
+    const double terrainA=world::terrainHeightAt(123.5,-47.25,
+        world::kWorldTerrainAmplitude,seed);
+    const double terrainB=world::terrainHeightAt(123.5,-47.25,
+        world::kWorldTerrainAmplitude,seed);
+    const double terrainOtherSeed=world::terrainHeightAt(123.5,-47.25,
+        world::kWorldTerrainAmplitude,seed+1U);
+    const double terrainOffset=world::terrainHeightAt(219.5,-47.25,
+        world::kWorldTerrainAmplitude,seed);
+    assert(std::abs(terrainA-terrainB)<1.0e-12);
+    assert(std::abs(terrainA-terrainOtherSeed)>1.0e-5);
+    assert(std::abs(terrainA-terrainOffset)>1.0e-5);
+
+    const auto biomeA=world::biomeAtWorldPosition(400,-700,seed);
+    const auto biomeB=world::biomeAtWorldPosition(400,-700,seed);
+    assert(biomeA==biomeB);
+    bool seenBiomes[4]{};
+    for(double worldZ=0.0;worldZ<=50000.0;worldZ+=500.0) {
+        const auto biome=world::biomeAtWorldPosition(0.0,worldZ,seed);
+        seenBiomes[static_cast<std::size_t>(biome)]=true;
+    }
+    assert(seenBiomes[0]&&seenBiomes[1]&&seenBiomes[2]&&seenBiomes[3]);
+    bool positiveCurvature=false,negativeCurvature=false;
+    for(double distance=0.0;distance<12000.0;distance+=4.0) {
+        const double curvature=world::roadCurvatureAt(distance,seed);
+        positiveCurvature=positiveCurvature||curvature>0.003;
+        negativeCurvature=negativeCurvature||curvature< -0.003;
+        assert(std::abs(curvature)<=0.0221);
+    }
+    assert(positiveCurvature&&negativeCurvature);
+
+    world::TrackProjection road{};
+    road.center={0.0,18.0,0.0};
+    road.roadHalfWidth=7.6;
+    road.bank=0.24;
+    road.biome=world::BiomeId::Desert;
+    for(double lateral:{0.0,7.6,9.85}) {
+        road.lateralOffset=lateral;
+        const double terrainY=world::terrainSurfaceHeightAt(
+            5,7,18,world::kWorldTerrainAmplitude,&road,road.biome,seed);
+        const double bankedEdge=18.0+std::sin(0.24)*std::min(lateral,7.6);
+        assert(terrainY<=bankedEdge-world::kRoadClearance+1.0e-9);
+    }
+
+    world::TrackWorld track(seed);
+    assert(track.seed()==seed);
+    assert(track.activeChunkCount()<=18U);
+    world::PathSample sample{};
+    world::TrackProjection projection{};
+    for(double distance=0.0;distance<50000.0;distance+=73.0) {
+        track.update(distance);
+        assert(track.activeChunkCount()<=18U);
+        assert(track.sampleAt(distance,sample));
+        assert(track.projectPosition(sample.position.x,sample.position.z,projection,true,distance));
+        assert(std::isfinite(projection.normal.y));
+    }
+    track.reset(seed);
+    assert(track.seed()==seed);
+    assert(track.sampleAt(42.0,sample));
+
+    physics::CarState car{};
+    const physics::DrivingInput throttle{0,true,false};
+    for(int i=0;i<120;++i)physics::updateCarPhysics(car,throttle,1.0/120.0,world::SurfaceType::Asphalt);
+    assert(car.speedMph>20.0&&car.speedMph<30.0);
+    assert(car.totalDistanceMeters>0.0);
+    const physics::DrivingInput steer{1,false,false};
+    for(int i=0;i<120;++i)physics::updateCarPhysics(car,steer,1.0/120.0,world::SurfaceType::Asphalt);
+    assert(std::abs(car.worldHeading)>0.01);
+
+    physics::CarState roadDriving{},offRoadDriving{};
+    roadDriving.speedMph=offRoadDriving.speedMph=100.0;
+    const physics::DrivingInput acceleratingTurn{1,true,false};
+    physics::updateCarPhysics(roadDriving,acceleratingTurn,1.0/60.0,world::SurfaceType::Asphalt,1.0,1.0);
+    physics::updateCarPhysics(offRoadDriving,acceleratingTurn,1.0/60.0,world::SurfaceType::Gravel,0.35,0.42);
+    assert(std::abs(offRoadDriving.speedMph-roadDriving.speedMph)<1.0e-12);
+    assert(std::abs(offRoadDriving.yawRate-roadDriving.yawRate)<1.0e-12);
+
+    // Leaving the generated road must not disable engine input or steering.
+    physics::CarController freeDriving(track);
+    freeDriving.state.x+=500.0;
+    freeDriving.state.speedMph=20.0;
+    const double startX=freeDriving.state.x;
+    const double startZ=freeDriving.state.z;
+    for(int i=0;i<30;++i)
+        assert(!freeDriving.update(track,physics::DrivingInput{1,true,false},1.0/60.0));
+    assert(!freeDriving.crashed);
+    assert(freeDriving.state.speedMph>20.0);
+    assert(std::abs(freeDriving.state.x-startX)+std::abs(freeDriving.state.z-startZ)>0.1);
+    const double beforeReverse=freeDriving.state.totalDistanceMeters;
+    for(int i=0;i<30;++i)
+        assert(!freeDriving.update(track,physics::DrivingInput{0,false,true},1.0/60.0));
+    assert(freeDriving.state.speedMph<0.0);
+    assert(freeDriving.state.totalDistanceMeters>=beforeReverse);
+
+    physics::CarState boundaryCar{};
+    const auto safe=physics::evaluateRoadBoundary(boundaryCar,0,0,7.6,1.0/60.0);
+    assert(!safe.crashed);
+    const auto outside=physics::evaluateRoadBoundary(boundaryCar,1.3,0,7.6,1.0/60.0);
+    assert(!outside.crashed);
+    assert(boundaryCar.speedMph==0.0);
+
+    physics::CarState slowOffRoad{};
+    slowOffRoad.speedMph=5.0;
+    (void)physics::evaluateRoadBoundary(slowOffRoad,1.3,0,7.6,1.0/60.0);
+    assert(slowOffRoad.speedMph>=0.0&&slowOffRoad.speedMph<5.0);
+
+    physics::CarState reversingOffRoad{};
+    reversingOffRoad.speedMph=-5.0;
+    (void)physics::evaluateRoadBoundary(reversingOffRoad,1.3,0,7.6,1.0/60.0);
+    assert(reversingOffRoad.speedMph<=0.0&&reversingOffRoad.speedMph>-5.0);
+
+    std::cout<<"Native core tests passed: seeded switchback road, non-repeating terrain, chunk continuity, streaming and physics.\n";
+    return 0;
+}

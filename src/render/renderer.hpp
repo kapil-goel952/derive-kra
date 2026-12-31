@@ -1,0 +1,70 @@
+#pragma once
+
+#include "physics/car.hpp"
+#include "render/mesh.hpp"
+#include "render/shader.hpp"
+#include "render/terrain_backdrop.hpp"
+#include "world/tile_pool.hpp"
+#include "world/track_world.hpp"
+
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace racing::render {
+
+class Renderer {
+public:
+    Renderer();
+    ~Renderer();
+    Renderer(const Renderer&)=delete;
+    Renderer& operator=(const Renderer&)=delete;
+
+    void draw(world::TrackWorld& track,const physics::CarController& car,
+              int width,int height,bool showTouchHud,double distanceMeters,
+              double bestDistanceMeters,const std::string& notification);
+
+private:
+    struct GpuTile {
+        std::uint32_t seed{};
+        GpuMesh road;
+        GpuMesh rails;
+        GpuMesh props;
+    };
+
+    void syncWorld(world::TrackWorld& track);
+    void createNoiseTexture();
+    void createCarMesh();
+    void createHudMesh();
+    void drawMesh(const GpuMesh& mesh,const glm::mat4& model,int surfaceKind);
+    void drawHud(int width,int height,double speedMph,bool showTouchHud,
+                 double distanceMeters,double bestDistanceMeters,const std::string& notification);
+    static void appendHudRect(std::vector<world::SurfaceVertex>& vertices,
+                              std::vector<std::uint32_t>& indices,
+                              float x,float y,float width,float height,const glm::vec3& color);
+
+    ShaderProgram shader_;
+    GLuint noiseTexture_{};
+    GLint viewProjectionLocation_{-1};
+    GLint modelLocation_{-1};
+    GLint normalMatrixLocation_{-1};
+    GLint surfaceKindLocation_{-1};
+    GLint lightLocation_{-1};
+    GLint noiseLocation_{-1};
+    GpuMesh terrainGpu_;
+    GpuMesh carGpu_;
+    GpuMesh hudGpu_;
+    std::vector<world::SurfaceVertex> hudVertices_;
+    std::size_t hudTextVertexStart_{};
+    GLsizei hudBaseIndexCount_{};
+    GLsizei hudTotalIndexCount_{};
+    TerrainBackdrop terrainBackdrop_;
+    world::TilePool tilePool_{18U};
+    std::unordered_map<std::size_t,std::unique_ptr<GpuTile>> activeTiles_;
+    std::vector<std::unique_ptr<GpuTile>> freeGpuTiles_;
+    std::uint64_t terrainRevision_{};
+};
+
+} // namespace racing::render
