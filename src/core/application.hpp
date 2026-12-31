@@ -1,6 +1,7 @@
 #pragma once
 
 #include "physics/car.hpp"
+#include "world/noise.hpp"
 #include "world/track_world.hpp"
 
 #include <SDL3/SDL.h>
@@ -29,7 +30,7 @@ private:
     bool running_{true};
     bool touchLeft_{},touchRight_{},touchBrake_{},touchThrottle_{},showTouchHud_{};
     std::unordered_map<SDL_FingerID,TouchControl> activeTouches_;
-    world::TrackWorld track_{0x5eed1234U};
+    world::TrackWorld track_{world::kDefaultWorldSeed};
     physics::CarController car_{track_};
     std::unique_ptr<render::Renderer> renderer_;
 };
