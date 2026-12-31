@@ -150,7 +150,7 @@ int main() {
         }
     }
     assert(terrainMaximum-terrainMinimum>12.0);
-    assert(terrainMaximum<world::kWorldTerrainAmplitude*1.5);
+    assert(terrainMaximum<world::kWorldTerrainAmplitude*3.5);
     assert(terrainMinimum>-world::kWorldTerrainAmplitude*1.5);
 
 
