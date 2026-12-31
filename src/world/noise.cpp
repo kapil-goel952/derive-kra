@@ -256,7 +256,7 @@ double terrainHeightAt(
         worldX * 0.00105, worldZ * 0.00105, seed ^ 0x91e10da5U, 3);
     const double mountainWeight = smoothstep(0.10, 0.58, landform);
     const double snowTemperatureWeight = smoothstep(-0.30, 0.12, -temperature);
-    const double snowValleyWeight = smoothstep(-0.83, -0.56, -landform) * 0.72;
+    const double snowValleyWeight = smoothstep(0.56, 0.83, -landform) * 0.72;
     const double snowWeight = std::max(snowTemperatureWeight, snowValleyWeight);
     const double forestClimateWeight = smoothstep(-0.25, 0.30, moisture);
     const double forestWeight =
