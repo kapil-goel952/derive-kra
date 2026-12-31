@@ -3,8 +3,11 @@
 #include "render/renderer.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
+#include <fstream>
 #include <memory>
+#include <random>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -20,6 +23,7 @@ namespace {
 constexpr int kWindowWidth=1280;
 constexpr int kWindowHeight=720;
 constexpr double kFixedStep=1.0/120.0;
+constexpr double kCheckpointIntervalMeters=1000.0;
 
 [[nodiscard]] std::runtime_error sdlError(const char* operation) {
     return std::runtime_error(std::string(operation)+": "+SDL_GetError());
@@ -31,9 +35,23 @@ constexpr double kFixedStep=1.0/120.0;
     return gladLoadGL(reinterpret_cast<GLADloadfunc>(SDL_GL_GetProcAddress))!=0;
 #endif
 }
+[[nodiscard]] std::uint32_t makeRandomSeed() {
+    std::random_device device;
+    const auto clock=static_cast<std::uint64_t>(
+        std::chrono::high_resolution_clock::now().time_since_epoch().count());
+    std::seed_seq sequence{
+        device(),device(),
+        static_cast<std::uint32_t>(clock),
+        static_cast<std::uint32_t>(clock>>32U)
+    };
+    std::uint32_t seed=0;
+    sequence.generate(&seed,&seed+1);
+    return seed==0U?0x6d2b79f5U:seed;
+}
 }
 
-Application::Application()=default;
+Application::Application(std::optional<std::uint32_t> customSeed)
+    : customSeed_(customSeed),track_(customSeed.value_or(world::kDefaultWorldSeed)),car_(track_) {}
 
 Application::~Application() {
     renderer_.reset();
@@ -53,10 +71,62 @@ physics::DrivingInput Application::readInput() const {
     };
 }
 
+void Application::loadProgress() {
+    char* preferencePath=SDL_GetPrefPath("KapilGoel","EndlessDrive");
+    if(preferencePath==nullptr)return;
+    progressPath_=std::string(preferencePath)+"progress.dat";
+    SDL_free(preferencePath);
+    std::ifstream input(progressPath_);
+    double storedBest=0.0;
+    if(input>>storedBest&&std::isfinite(storedBest)&&storedBest>=0.0)
+        bestDistanceMeters_=storedBest;
+}
+
+void Application::saveProgress() const {
+    if(progressPath_.empty())return;
+    const std::string temporaryPath=progressPath_+".tmp";
+    {
+        std::ofstream output(temporaryPath,std::ios::trunc);
+        if(!output)return;
+        output.precision(17);
+        output<<bestDistanceMeters_<<'\n';
+        if(!output)return;
+    }
+    std::error_code error;
+    std::filesystem::rename(temporaryPath,progressPath_,error);
+    if(error) {
+        std::filesystem::remove(progressPath_,error);
+        error.clear();
+        std::filesystem::rename(temporaryPath,progressPath_,error);
+    }
+}
+
 void Application::restart() {
-    // R restarts the same seeded map; it does not silently create a new world.
-    car_.restart(track_,world::kDefaultWorldSeed,42.0);
+    activeSeed_=customSeed_.value_or(makeRandomSeed());
+    car_.restart(track_,activeSeed_,42.0);
     track_.update(0.0);
+    raceDistanceMeters_=0.0;
+    nextCheckpointMeters_=kCheckpointIntervalMeters;
+    notification_.clear();
+    notificationSeconds_=0.0;
+}
+
+void Application::updateProgress(double frameTime) {
+    const double travelled=std::max(0.0,car_.state.distance-42.0);
+    raceDistanceMeters_=std::max(raceDistanceMeters_,travelled);
+    if(raceDistanceMeters_>bestDistanceMeters_) {
+        bestDistanceMeters_=raceDistanceMeters_;
+        saveProgress();
+    }
+    while(raceDistanceMeters_>=nextCheckpointMeters_) {
+        const auto kilometre=static_cast<unsigned long long>(
+            std::llround(nextCheckpointMeters_/1000.0));
+        notification_="MILESTONE "+std::to_string(kilometre)+"KM";
+        notificationSeconds_=3.0;
+        nextCheckpointMeters_+=kCheckpointIntervalMeters;
+    }
+    notificationSeconds_=std::max(0.0,notificationSeconds_-frameTime);
+    if(notificationSeconds_<=0.0)notification_.clear();
 }
 
 void Application::handleEvent(const SDL_Event& event) {
@@ -108,14 +178,13 @@ void Application::handleEvent(const SDL_Event& event) {
 
 int Application::run() {
     if(!SDL_Init(SDL_INIT_VIDEO|SDL_INIT_GAMEPAD))throw sdlError("SDL_Init failed");
+    loadProgress();
+    restart();
 #if defined(RACING_ANDROID)
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_ES);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,2);
 #else
-    // OpenGL 3.1 is the minimum desktop target (including Intel HD Graphics
-    // 2000). OpenGL 3.1 predates the core/compatibility profile selection
-    // introduced with 3.2, so leave SDL_GL_CONTEXT_PROFILE_MASK unset.
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,1);
 #endif
@@ -157,22 +226,26 @@ int Application::run() {
             track_.update(car_.state.distance);
             accumulator-=kFixedStep;
         }
+        updateProgress(frameTime);
 
         int width=0,height=0;
         SDL_GetWindowSizeInPixels(window_,&width,&height);
-        renderer_->draw(track_,car_,width,height,showTouchHud_);
+        renderer_->draw(track_,car_,width,height,showTouchHud_,raceDistanceMeters_,
+            bestDistanceMeters_,notification_);
         SDL_GL_SwapWindow(window_);
 
         titleTimer+=frameTime;
         if(titleTimer>=0.25) {
             std::ostringstream title;
             title<<"Endless Drive — "<<static_cast<int>(car_.state.speedMph)<<" MPH — "
+                 <<static_cast<unsigned long long>(raceDistanceMeters_)<<" m — "
                  <<world::biomeName(track_.biomeAt(car_.state.distance).current)
-                 <<" — WASD / arrows • R restart";
+                 <<" — WASD / arrows • R new race";
             SDL_SetWindowTitle(window_,title.str().c_str());
             titleTimer=0.0;
         }
     }
+    saveProgress();
     return 0;
 }
 } // namespace racing::core
