@@ -1,17 +1,60 @@
 #include "world/noise.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <limits>
 
 namespace racing::world {
 namespace {
-constexpr std::array<std::uint32_t, 4> kSeeds{{
-    0x02f6e2b1U, 0x05a17c3dU, 0x073b9a41U, 0x01d4e6f7U
-}};
-constexpr std::array<double, 4> kUndulation{{0.72, 0.46, 0.38, 0.58}};
-[[nodiscard]] double smooth(double value) noexcept { return value * value * (3.0 - 2.0 * value); }
+[[nodiscard]] double fade(double value) noexcept {
+    return value * value * value * (value * (value * 6.0 - 15.0) + 10.0);
+}
+[[nodiscard]] double lerp(double a, double b, double t) noexcept {
+    return a + (b - a) * t;
+}
+[[nodiscard]] std::uint64_t mix64(std::uint64_t value) noexcept {
+    value += 0x9e3779b97f4a7c15ULL;
+    value = (value ^ (value >> 30U)) * 0xbf58476d1ce4e5b9ULL;
+    value = (value ^ (value >> 27U)) * 0x94d049bb133111ebULL;
+    return value ^ (value >> 31U);
+}
+[[nodiscard]] std::uint64_t hashGrid(
+    std::int64_t x, std::int64_t y, std::uint32_t seed
+) noexcept {
+    const auto sx = mix64(static_cast<std::uint64_t>(x) ^
+        (static_cast<std::uint64_t>(seed) << 1U));
+    return mix64(sx ^ mix64(static_cast<std::uint64_t>(y) + 0x632be59bd9b4e019ULL));
+}
+[[nodiscard]] std::uint64_t hashLine(std::int64_t x, std::uint32_t seed) noexcept {
+    return mix64(static_cast<std::uint64_t>(x) ^
+        (static_cast<std::uint64_t>(seed) * 0x9e3779b97f4a7c15ULL));
+}
+[[nodiscard]] double gradientDot(
+    std::int64_t ix, std::int64_t iy, double dx, double dy, std::uint32_t seed
+) noexcept {
+    static constexpr std::array<std::array<double, 2>, 8> gradients{{
+        {{1.0, 0.0}}, {{-1.0, 0.0}}, {{0.0, 1.0}}, {{0.0, -1.0}},
+        {{0.7071067811865476, 0.7071067811865476}},
+        {{-0.7071067811865476, 0.7071067811865476}},
+        {{0.7071067811865476, -0.7071067811865476}},
+        {{-0.7071067811865476, -0.7071067811865476}}
+    }};
+    const auto& gradient = gradients[static_cast<std::size_t>(hashGrid(ix, iy, seed) & 7ULL)];
+    return gradient[0] * dx + gradient[1] * dy;
+}
+[[nodiscard]] double gradientNoise1D(
+    double coordinate, std::uint32_t seed
+) noexcept {
+    const double floorValue = std::floor(coordinate);
+    const auto x0 = static_cast<std::int64_t>(floorValue);
+    const auto x1 = x0 + 1;
+    const double t = coordinate - floorValue;
+    const double g0 = (hashLine(x0, seed) & 1ULL) == 0ULL ? 1.0 : -1.0;
+    const double g1 = (hashLine(x1, seed) & 1ULL) == 0ULL ? 1.0 : -1.0;
+    return std::clamp(2.0 * lerp(g0 * t, g1 * (t - 1.0), fade(t)), -1.0, 1.0);
+}
 [[nodiscard]] int positiveModulo(int value, int modulus) noexcept {
     const int result = value % modulus;
     return result < 0 ? result + modulus : result;
@@ -33,95 +76,126 @@ double sampleTileableNoise(double x, double y, int period, std::uint32_t seed) n
     const int y0 = positiveModulo(static_cast<int>(floorY), period);
     const int x1 = (x0 + 1) % period;
     const int y1 = (y0 + 1) % period;
-    const double blendX = smooth(x - floorX);
-    const double blendY = smooth(y - floorY);
+    const double blendX = fade(x - floorX);
+    const double blendY = fade(y - floorY);
     const auto hash = [seed](int px, int py) {
         return static_cast<double>(hashGridPoint(px, py, seed)) /
             static_cast<double>(std::numeric_limits<std::uint32_t>::max());
     };
     const double topLeft = hash(x0, y0), topRight = hash(x1, y0);
     const double bottomLeft = hash(x0, y1), bottomRight = hash(x1, y1);
-    const double top = topLeft + (topRight - topLeft) * blendX;
-    const double bottom = bottomLeft + (bottomRight - bottomLeft) * blendX;
-    return top + (bottom - top) * blendY;
+    return lerp(lerp(topLeft, topRight, blendX),
+                lerp(bottomLeft, bottomRight, blendX), blendY);
 }
 
-NoiseField::NoiseField() {
-    for (std::size_t index = 0; index < fields_.size(); ++index) {
-        generate(fields_[index], static_cast<BiomeId>(index), kSeeds[index]);
+double sampleGradientNoise2D(double x, double y, std::uint32_t seed) noexcept {
+    const double floorX = std::floor(x);
+    const double floorY = std::floor(y);
+    const auto x0 = static_cast<std::int64_t>(floorX);
+    const auto y0 = static_cast<std::int64_t>(floorY);
+    const auto x1 = x0 + 1;
+    const auto y1 = y0 + 1;
+    const double tx = x - floorX;
+    const double ty = y - floorY;
+    const double top = lerp(
+        gradientDot(x0, y0, tx, ty, seed),
+        gradientDot(x1, y0, tx - 1.0, ty, seed),
+        fade(tx));
+    const double bottom = lerp(
+        gradientDot(x0, y1, tx, ty - 1.0, seed),
+        gradientDot(x1, y1, tx - 1.0, ty - 1.0, seed),
+        fade(tx));
+    return std::clamp((lerp(top, bottom, fade(ty)) * 1.4142135623730951), -1.0, 1.0);
+}
+
+double sampleFractalNoise1D(double coordinate, std::uint32_t seed, int octaves) noexcept {
+    const int count = std::clamp(octaves, 1, 8);
+    double total = 0.0;
+    double weight = 1.0;
+    double weightSum = 0.0;
+    double frequency = 1.0;
+    for (int octave = 0; octave < count; ++octave) {
+        total += gradientNoise1D(
+            coordinate * frequency,
+            seed + static_cast<std::uint32_t>(octave) * 0x9e3779b9U
+        ) * weight;
+        weightSum += weight;
+        frequency *= 2.0;
+        weight *= 0.5;
     }
+    return weightSum > 0.0 ? total / weightSum : 0.0;
 }
 
-void NoiseField::generate(Field& field, BiomeId biome, std::uint32_t seed) {
-    const bool elongated = biome == BiomeId::Desert || biome == BiomeId::Mountain;
-    const int periodX = biome == BiomeId::Mountain ? 24 : 16;
-    const int periodY = elongated ? 64 : 16;
-    const int period = elongated ? 8 : 16;
-
-    for (int y = 0; y < kSize; ++y) {
-        for (int x = 0; x < kSize; ++x) {
-            const double u = static_cast<double>(x) / kSize;
-            const double v = static_cast<double>(y) / kSize;
-            const double broad = sampleTileableNoise(u * 4.0, v * 4.0, 4, seed);
-            const double medium = sampleTileableNoise(
-                u * periodX, v * periodY, period, seed ^ 0x9e3779b9U
-            );
-            const double fine = sampleTileableNoise(
-                u * 64.0, v * 64.0, 64, seed ^ 0xa511e9b3U
-            );
-            double value = 0.5;
-            if (biome == BiomeId::Desert) {
-                const double ridges = 1.0 - std::abs(medium * 2.0 - 1.0);
-                value = broad * 0.28 + medium * 0.28 + ridges * 0.26 + fine * 0.18;
-            } else if (biome == BiomeId::Snow) {
-                const double patch = std::clamp((broad * 0.65 + medium * 0.35 - 0.34) / 0.38, 0.0, 1.0);
-                const double drift = smooth(patch);
-                value = broad * 0.32 + drift * 0.46 + fine * 0.22;
-            } else if (biome == BiomeId::Forest) {
-                const double patch = std::clamp((medium * 0.72 + broad * 0.28 - 0.22) / 0.56, 0.0, 1.0);
-                value = broad * 0.28 + smooth(patch) * 0.48 + fine * 0.24;
-            } else {
-                const double bands = 1.0 - std::abs(medium * 2.0 - 1.0);
-                value = broad * 0.30 + medium * 0.34 + bands * 0.18 + fine * 0.18;
-            }
-            field[static_cast<std::size_t>(y * kSize + x)] =
-                static_cast<float>(std::clamp(value, 0.0, 1.0));
-        }
+double sampleFractalNoise2D(
+    double x, double y, std::uint32_t seed, int octaves
+) noexcept {
+    const int count = std::clamp(octaves, 1, 8);
+    double total = 0.0;
+    double weight = 1.0;
+    double weightSum = 0.0;
+    double frequency = 1.0;
+    for (int octave = 0; octave < count; ++octave) {
+        const auto octaveSeed = seed + static_cast<std::uint32_t>(octave) * 0x9e3779b9U;
+        total += sampleGradientNoise2D(x * frequency, y * frequency, octaveSeed) * weight;
+        weightSum += weight;
+        frequency *= 2.0;
+        weight *= 0.5;
     }
+    return weightSum > 0.0 ? total / weightSum : 0.0;
 }
 
-double NoiseField::sample(BiomeId biome, double worldX, double worldZ) const noexcept {
-    const auto index = std::min(static_cast<std::size_t>(biome), fields_.size() - 1U);
-    const auto& field = fields_[index];
-    const double u = (worldX / kTerrainNoiseWorldRepeat -
-        std::floor(worldX / kTerrainNoiseWorldRepeat)) * kSize;
-    const double v = (worldZ / kTerrainNoiseWorldRepeat -
-        std::floor(worldZ / kTerrainNoiseWorldRepeat)) * kSize;
-    const int x0 = static_cast<int>(u), y0 = static_cast<int>(v);
-    const int x1 = (x0 + 1) % kSize, y1 = (y0 + 1) % kSize;
-    const double tx = u - x0, ty = v - y0;
-    const double a = field[static_cast<std::size_t>(y0 * kSize + x0)];
-    const double b = field[static_cast<std::size_t>(y0 * kSize + x1)];
-    const double c = field[static_cast<std::size_t>(y1 * kSize + x0)];
-    const double d = field[static_cast<std::size_t>(y1 * kSize + x1)];
-    const double top = a + (b - a) * tx;
-    const double bottom = c + (d - c) * tx;
-    return top + (bottom - top) * ty;
+BiomeId biomeAtWorldPosition(double worldX, double worldZ, std::uint32_t seed) noexcept {
+    const double temperature = sampleFractalNoise2D(
+        worldX * 0.00034, worldZ * 0.00034, seed ^ 0x2c9277b5U, 3);
+    const double moisture = sampleFractalNoise2D(
+        worldX * 0.00049, worldZ * 0.00049, seed ^ 0x68bc21ebU, 3);
+    const double landform = sampleFractalNoise2D(
+        worldX * 0.00105, worldZ * 0.00105, seed ^ 0x91e10da5U, 3);
+
+    if (landform > 0.27) return BiomeId::Mountain;
+    if (temperature < -0.20 || landform < -0.58) return BiomeId::Snow;
+    if (moisture > -0.12) return BiomeId::Forest;
+    return BiomeId::Desert;
 }
 
-const NoiseField& sharedNoiseField() noexcept {
-    static const NoiseField field;
-    return field;
+double roadCurvatureAt(double distance, std::uint32_t seed) noexcept {
+    const double broad = sampleFractalNoise1D(
+        distance * 0.0033, seed ^ 0x8da6b343U, 3);
+    const double medium = sampleFractalNoise1D(
+        distance * 0.0105, seed ^ 0xd8163841U, 2);
+    const double detail = sampleFractalNoise1D(
+        distance * 0.0260, seed ^ 0xcb1ab31fU, 2);
+    const double energy = 0.72 + 0.28 * std::abs(sampleFractalNoise1D(
+        distance * 0.00115, seed ^ 0x165667b1U, 2));
+    const double signal = 0.54 * broad + 0.32 * medium + 0.14 * detail;
+    return std::clamp(signal * 0.027 * energy, -0.017, 0.017);
 }
 
-double terrainHeightAt(double x, double z, double amplitude, BiomeId biome) noexcept {
-    const double broad = std::sin(x * 0.006 + z * 0.004) *
-        std::cos(z * 0.005 - x * 0.0025);
-    const double rolling = std::sin(x * 0.014 - z * 0.011) *
-        std::cos(z * 0.013 + x * 0.008);
-    const double micro = (sharedNoiseField().sample(biome, x, z) - 0.5) *
-        kUndulation[static_cast<std::size_t>(biome)];
-    return (broad * 0.78 + rolling * 0.22) * amplitude + micro;
+double terrainHeightAt(
+    double worldX, double worldZ, double amplitude, std::uint32_t seed
+) noexcept {
+    // Domain warping breaks up the regular appearance of unwarped noise.
+    const double warpX = sampleFractalNoise2D(
+        worldX * 0.00072, worldZ * 0.00072, seed ^ 0x4f1bbcdcU, 2) * 105.0;
+    const double warpZ = sampleFractalNoise2D(
+        worldX * 0.00072 + 19.7, worldZ * 0.00072 - 11.3,
+        seed ^ 0x7f4a7c15U, 2) * 105.0;
+    const double x = worldX + warpX;
+    const double z = worldZ + warpZ;
+
+    const double continental = sampleFractalNoise2D(
+        x * 0.00052, z * 0.00052, seed ^ 0x243f6a88U, 5);
+    const double rolling = sampleFractalNoise2D(
+        x * 0.00215, z * 0.00215, seed ^ 0x85a308d3U, 4);
+    const double ridgeSource = sampleFractalNoise2D(
+        x * 0.00118, z * 0.00118, seed ^ 0x13198a2eU, 4);
+    const double ridges = 1.0 - 2.0 * std::abs(ridgeSource);
+    const double detail = sampleFractalNoise2D(
+        x * 0.0105, z * 0.0105, seed ^ 0x03707344U, 3);
+
+    const double shape = continental * 0.55 + rolling * 0.22 +
+        ridges * 0.19 + detail * 0.04;
+    return shape * amplitude;
 }
 
 } // namespace racing::world
