@@ -99,8 +99,9 @@ int main() {
     assert(std::abs(terrainA-terrainB)<1.0e-12);
     assert(std::abs(terrainA-terrainOtherSeed)>1.0e-5);
 
-    assert(world::biomeAtWorldPosition(400,-700,seed)==
-        world::biomeAtWorldPosition(400,-700,seed));
+    const auto biomeA=world::biomeAtWorldPosition(400,-700,seed);
+    const auto biomeB=world::biomeAtWorldPosition(400,-700,seed);
+    assert(biomeA==biomeB);
     bool positiveCurvature=false,negativeCurvature=false;
     for(double distance=0.0;distance<12000.0;distance+=4.0) {
         const double curvature=world::roadCurvatureAt(distance,seed);
