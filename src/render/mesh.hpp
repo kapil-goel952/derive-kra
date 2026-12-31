@@ -3,6 +3,7 @@
 #include "render/gl_api.hpp"
 #include "world/types.hpp"
 
+#include <cstddef>
 #include <vector>
 
 namespace racing::render {
@@ -24,5 +25,6 @@ private:
     GLuint vertexBuffer_{};
     GLuint indexBuffer_{};
     GLsizei indexCount_{};
+    std::size_t vertexBufferBytes_{};
 };
 } // namespace racing::render
