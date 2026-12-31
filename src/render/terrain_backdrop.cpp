@@ -79,6 +79,7 @@ void appendWaterTriangle(world::CpuMesh& mesh,const std::array<WaterClipVertex,3
         case world::BiomeId::Desert:return {0.10F,0.37F,0.43F};
         case world::BiomeId::Snow:return {0.32F,0.57F,0.69F};
         case world::BiomeId::Forest:return {0.08F,0.29F,0.31F};
+        case world::BiomeId::Grassland:return {0.15F,0.37F,0.35F};
         case world::BiomeId::Mountain:return {0.13F,0.34F,0.42F};
     }
     return {0.10F,0.32F,0.38F};

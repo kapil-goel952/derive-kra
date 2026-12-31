@@ -430,6 +430,7 @@ void Renderer::draw(world::TrackWorld& track,const physics::CarController& car,
             ?glm::vec3(0.78F,0.61F,0.36F)
             :particleBiome==world::BiomeId::Snow?glm::vec3(0.91F,0.96F,1.0F)
             :particleBiome==world::BiomeId::Forest?glm::vec3(0.30F,0.54F,0.22F)
+            :particleBiome==world::BiomeId::Grassland?glm::vec3(0.69F,0.67F,0.31F)
             :glm::vec3(0.56F,0.51F,0.43F);
         const glm::vec3 right=glm::normalize(glm::cross(forward,glm::vec3(0,1,0)));
         const glm::vec3 up(0,1,0);
@@ -441,12 +442,13 @@ void Renderer::draw(world::TrackWorld& track,const physics::CarController& car,
                 right*static_cast<float>(std::sin(phase)*spread);
 
             glm::vec3 p0{},p1{},p2{},p3{};
-            if(particleBiome==world::BiomeId::Forest) {
+            if(particleBiome==world::BiomeId::Forest||particleBiome==world::BiomeId::Grassland) {
                 // Green terrain kicks up narrow grass/leaf blades close to the ground.
                 const glm::vec3 root=trail+up*static_cast<float>(0.10+0.08*std::sin(phase));
                 const glm::vec3 bladeSide=glm::normalize(right*static_cast<float>(std::cos(phase))+
                     forward*static_cast<float>(std::sin(phase)))*static_cast<float>(0.035+age*0.018);
-                const glm::vec3 tip=root+up*static_cast<float>(0.32+age*0.48)+
+                const double bladeHeight=particleBiome==world::BiomeId::Grassland?0.24+age*0.34:0.32+age*0.48;
+                const glm::vec3 tip=root+up*static_cast<float>(bladeHeight)+
                     right*static_cast<float>(0.08*std::sin(phase*1.7));
                 p0=root-bladeSide;p1=root+bladeSide;
                 p2=tip+bladeSide*0.22F;p3=tip-bladeSide*0.22F;

@@ -208,7 +208,8 @@ BiomeId biomeAtWorldPosition(double worldX, double worldZ, std::uint32_t seed) n
 
     if (landform > 0.27) return BiomeId::Mountain;
     if (temperature < -0.20 || landform < -0.58) return BiomeId::Snow;
-    if (moisture > -0.12) return BiomeId::Forest;
+    if (moisture > 0.18) return BiomeId::Forest;
+    if (moisture > -0.22) return BiomeId::Grassland;
     return BiomeId::Desert;
 }
 

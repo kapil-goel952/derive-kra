@@ -43,6 +43,8 @@ constexpr std::uint32_t kSurfaceSalt = 0x6b8b4567U;
             return variation > -0.20 ? SurfaceType::Ice : SurfaceType::Asphalt;
         case BiomeId::Forest:
             return variation > 0.48 ? SurfaceType::Mud : SurfaceType::Asphalt;
+        case BiomeId::Grassland:
+            return variation > 0.12 ? SurfaceType::Gravel : SurfaceType::Asphalt;
         case BiomeId::Mountain:
             return variation > -0.05 ? SurfaceType::Gravel : SurfaceType::Asphalt;
     }
