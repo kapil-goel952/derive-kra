@@ -22,7 +22,8 @@ public:
     Renderer& operator=(const Renderer&)=delete;
 
     void draw(world::TrackWorld& track,const physics::CarController& car,
-              int width,int height,bool showTouchHud);
+              int width,int height,bool showTouchHud,double distanceMeters,
+              double bestDistanceMeters,const std::string& notification);
 
 private:
     struct GpuTile {
@@ -37,7 +38,8 @@ private:
     void createCarMesh();
     void createHudMesh();
     void drawMesh(const GpuMesh& mesh,const glm::mat4& model,int surfaceKind);
-    void drawHud(int width,int height,double speedMph,bool showTouchHud);
+    void drawHud(int width,int height,double speedMph,bool showTouchHud,
+                 double distanceMeters,double bestDistanceMeters,const std::string& notification);
     static void appendHudRect(std::vector<world::SurfaceVertex>& vertices,
                               std::vector<std::uint32_t>& indices,
                               float x,float y,float width,float height,const glm::vec3& color);
@@ -54,6 +56,9 @@ private:
     GpuMesh carGpu_;
     GpuMesh hudGpu_;
     std::vector<world::SurfaceVertex> hudVertices_;
+    std::size_t hudTextVertexStart_{};
+    GLsizei hudBaseIndexCount_{};
+    GLsizei hudTotalIndexCount_{};
     TerrainBackdrop terrainBackdrop_;
     world::TilePool tilePool_{18U};
     std::unordered_map<std::size_t,std::unique_ptr<GpuTile>> activeTiles_;
