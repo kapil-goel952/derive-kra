@@ -1,5 +1,4 @@
 #include "physics/car.hpp"
-#include "world/biomes.hpp"
 #include "world/noise.hpp"
 #include "world/terrain.hpp"
 #include "world/track_generator.hpp"
@@ -8,27 +7,69 @@
 #include <cassert>
 #include <cmath>
 #include <iostream>
-#include <set>
 
 using namespace racing;
 
+namespace {
+[[nodiscard]] double angleDelta(double a,double b) {
+    return std::atan2(std::sin(b-a),std::cos(b-a));
+}
+}
+
 int main() {
-    world::TrackGenerator first(0x00c0ffeeU),second(0x00c0ffeeU);
-    std::set<world::BiomeId> visited;
+    constexpr std::uint32_t seed=world::kDefaultWorldSeed;
+    world::TrackGenerator first(seed),second(seed);
+    assert(first.seed()==seed&&second.seed()==seed);
+
+    double minimumHeight=1.0e9,maximumHeight=-1.0e9;
+    double maximumCurvature=0.0;
+    bool turnedLeft=false,turnedRight=false;
     for(int index=0;index<120;++index) {
         const auto a=first.generateNextChunk();
         const auto b=second.generateNextChunk();
-        assert(a.definitionId==b.definitionId);
+        assert(a.definitionId=="continuous-noise-road");
+        assert(a.worldSeed==seed&&b.worldSeed==seed);
+        assert(a.points.size()==41U);
+        assert(a.surfaceSegments.size()==40U);
         assert(a.biome==b.biome);
-        assert(a.points.size()==17U);
-        assert(a.surfaceSegments.size()==16U);
-        visited.insert(a.biome);
+        assert(a.surface==b.surface);
+        assert(a.roadHalfWidth==b.roadHalfWidth);
+
         for(std::size_t i=0;i<a.points.size();++i) {
             assert(glm::length(a.points[i].position-b.points[i].position)<1.0e-9);
+            minimumHeight=std::min(minimumHeight,a.points[i].position.y);
+            maximumHeight=std::max(maximumHeight,a.points[i].position.y);
+            if(i==0U)continue;
+
+            const auto& previous=a.points[i-1U];
+            const auto& current=a.points[i];
+            const double span=current.distance-previous.distance;
+            assert(std::abs(span-4.0)<1.0e-9);
+            const double grade=std::abs(current.position.y-previous.position.y)/span;
+            assert(grade<=0.191);
+            const double curvature=angleDelta(previous.heading,current.heading)/span;
+            maximumCurvature=std::max(maximumCurvature,std::abs(curvature));
+            turnedLeft=turnedLeft||curvature>0.001;
+            turnedRight=turnedRight||curvature< -0.001;
+        }
+        if(index>0) {
+            assert(glm::length(a.points.front().position-b.points.front().position)<1.0e-9);
+        }
+        if(index<119) {
+            const auto nextA=first.generateNextChunk();
+            const auto nextB=second.generateNextChunk();
+            assert(glm::length(nextA.points.front().position-nextB.points.front().position)<1.0e-9);
+            assert(glm::length(a.points.back().position-nextA.points.front().position)<1.0e-8);
+            assert(std::abs(angleDelta(a.points.back().heading,nextA.points.front().heading))<1.0e-8);
+            assert(glm::length(nextA.points.back().position-nextB.points.back().position)<1.0e-9);
+            ++index;
+            minimumHeight=std::min(minimumHeight,nextA.points.back().position.y);
+            maximumHeight=std::max(maximumHeight,nextA.points.back().position.y);
         }
     }
-    assert(visited.size()==4U);
-    assert(world::allTrackPieces().size()==34U);
+    assert(turnedLeft&&turnedRight);
+    assert(maximumCurvature>0.004&&maximumCurvature<=0.018);
+    assert(maximumHeight-minimumHeight>12.0);
 
     world::TrackGenerator poolGenerator(0x12345678U);
     world::TrackChunk reusableChunk;
@@ -41,13 +82,51 @@ int main() {
         assert(reusableChunk.surfaceSegments.capacity()==segmentCapacity);
     }
 
-    world::TrackGenerator seamGenerator(12345U);
-    const auto firstChunk=seamGenerator.generateNextChunk();
-    const auto secondChunk=seamGenerator.generateNextChunk();
-    assert(glm::length(firstChunk.points.back().position-secondChunk.points.front().position)<1.0e-8);
-    assert(std::abs(firstChunk.points.back().heading-secondChunk.points.front().heading)<1.0e-8);
+    const double tileableA=world::sampleTileableNoise(0.0,3.25,16,7U);
+    const double tileableB=world::sampleTileableNoise(16.0,3.25,16,7U);
+    assert(std::abs(tileableA-tileableB)<1.0e-12);
 
-    world::TrackWorld track(0x5eed1234U);
+    const double noiseA=world::sampleGradientNoise2D(123.5,-47.25,seed);
+    const double noiseB=world::sampleGradientNoise2D(123.5,-47.25,seed);
+    const double noiseOtherSeed=world::sampleGradientNoise2D(123.5,-47.25,seed+1U);
+    assert(std::abs(noiseA-noiseB)<1.0e-12);
+    assert(std::abs(noiseA-noiseOtherSeed)>1.0e-5);
+
+    const double terrainA=world::terrainHeightAt(123.5,-47.25,
+        world::kWorldTerrainAmplitude,seed);
+    const double terrainB=world::terrainHeightAt(123.5,-47.25,
+        world::kWorldTerrainAmplitude,seed);
+    const double terrainOtherSeed=world::terrainHeightAt(123.5,-47.25,
+        world::kWorldTerrainAmplitude,seed+1U);
+    assert(std::abs(terrainA-terrainB)<1.0e-12);
+    assert(std::abs(terrainA-terrainOtherSeed)>1.0e-5);
+
+    assert(world::biomeAtWorldPosition(400,-700,seed)==
+        world::biomeAtWorldPosition(400,-700,seed));
+    bool positiveCurvature=false,negativeCurvature=false;
+    for(double distance=0.0;distance<12000.0;distance+=4.0) {
+        const double curvature=world::roadCurvatureAt(distance,seed);
+        positiveCurvature=positiveCurvature||curvature>0.003;
+        negativeCurvature=negativeCurvature||curvature< -0.003;
+        assert(std::abs(curvature)<=0.017);
+    }
+    assert(positiveCurvature&&negativeCurvature);
+
+    world::TrackProjection road{};
+    road.center={0.0,18.0,0.0};
+    road.roadHalfWidth=7.6;
+    road.bank=0.24;
+    road.biome=world::BiomeId::Desert;
+    for(double lateral:{0.0,7.6,9.85}) {
+        road.lateralOffset=lateral;
+        const double terrainY=world::terrainSurfaceHeightAt(
+            5,7,18,world::kWorldTerrainAmplitude,&road,road.biome,seed);
+        const double bankedEdge=18.0+std::sin(0.24)*std::min(lateral,7.6);
+        assert(terrainY<=bankedEdge-world::kRoadClearance+1.0e-9);
+    }
+
+    world::TrackWorld track(seed);
+    assert(track.seed()==seed);
     assert(track.activeChunkCount()<=18U);
     world::PathSample sample{};
     world::TrackProjection projection{};
@@ -58,22 +137,9 @@ int main() {
         assert(track.projectPosition(sample.position.x,sample.position.z,projection,true,distance));
         assert(std::isfinite(projection.normal.y));
     }
-
-    const double noiseA=world::sampleTileableNoise(0.0,3.25,16,7U);
-    const double noiseB=world::sampleTileableNoise(16.0,3.25,16,7U);
-    assert(std::abs(noiseA-noiseB)<1.0e-12);
-    const auto& noise=world::sharedNoiseField();
-    assert(std::abs(noise.sample(world::BiomeId::Desert,0,0)-
-        noise.sample(world::BiomeId::Desert,96,0))<1.0e-5);
-
-    world::TrackProjection road{};
-    road.center={0.0,18.0,0.0};road.roadHalfWidth=7.6;road.bank=0.24;road.biome=world::BiomeId::Desert;
-    for(double lateral:{0.0,7.6,9.85}) {
-        road.lateralOffset=lateral;
-        const double terrainY=world::terrainSurfaceHeightAt(5,7,18,9,&road,road.biome);
-        const double bankedEdge=18.0+std::sin(0.24)*std::min(lateral,7.6);
-        assert(terrainY<=bankedEdge-world::kRoadClearance+1.0e-9);
-    }
+    track.reset(seed);
+    assert(track.seed()==seed);
+    assert(track.sampleAt(42.0,sample));
 
     physics::CarState car{};
     const physics::DrivingInput throttle{0,true,false};
@@ -88,7 +154,7 @@ int main() {
     assert(!safe.crashed);
     const auto outside=physics::evaluateRoadBoundary(boundaryCar,1.3,0,7.6,1.0/60.0);
     assert(outside.crashed);
-    assert(boundaryCar.speedMph==0.0); // off-road drag must not accelerate a stopped car
+    assert(boundaryCar.speedMph==0.0);
 
     physics::CarState slowOffRoad{};
     slowOffRoad.speedMph=5.0;
@@ -100,6 +166,6 @@ int main() {
     (void)physics::evaluateRoadBoundary(reversingOffRoad,1.3,0,7.6,1.0/60.0);
     assert(reversingOffRoad.speedMph<=0.0&&reversingOffRoad.speedMph>-5.0);
 
-    std::cout<<"Native core tests passed: track generation, biome transitions, chunk seams, projection, pooling bounds, terrain clearance, noise and physics.\n";
+    std::cout<<"Native core tests passed: seeded continuous road, terrain, chunk continuity, streaming and physics.\n";
     return 0;
 }
