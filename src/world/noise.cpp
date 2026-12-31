@@ -79,9 +79,9 @@ namespace {
 // while the smooth noise layers add smaller natural direction changes.
 [[nodiscard]] double rawRoadHeadingProfile(double distance, std::uint32_t seed) noexcept {
     double heading =
-        sampleFractalNoise1D(distance * 0.00165, seed ^ 0x8da6b343U, 3) * 0.90 +
-        sampleFractalNoise1D(distance * 0.00480, seed ^ 0xd8163841U, 2) * 0.50 +
-        sampleFractalNoise1D(distance * 0.0105, seed ^ 0xcb1ab31fU, 2) * 0.25;
+        sampleFractalNoise1D(distance * 0.00165, seed ^ 0x8da6b343U, 3) * 0.55 +
+        sampleFractalNoise1D(distance * 0.00480, seed ^ 0xd8163841U, 2) * 0.25 +
+        sampleFractalNoise1D(distance * 0.0105, seed ^ 0xcb1ab31fU, 2) * 0.06;
 
     constexpr double eventSpacing = 900.0;
     const auto baseEvent = static_cast<std::int64_t>(std::floor(distance / eventSpacing));
