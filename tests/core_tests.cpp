@@ -59,6 +59,9 @@ int main() {
             maximumCurvature=std::max(maximumCurvature,std::abs(curvature));
             turnedLeft=turnedLeft||curvature>0.001;
             turnedRight=turnedRight||curvature< -0.001;
+            // Even the deliberately tight switchback transitions remain
+            // continuous enough for the car and road mesh.
+            assert(std::abs(angleDelta(previous.heading,current.heading))<0.10);
         }
         assert(glm::length(a.points.back().position-b.points.back().position)<1.0e-9);
         previousEnd=a.points.back().position;
@@ -66,7 +69,7 @@ int main() {
         hasPrevious=true;
     }
     assert(turnedLeft&&turnedRight);
-    assert(maximumCurvature>0.004&&maximumCurvature<=0.018);
+    assert(maximumCurvature>0.016&&maximumCurvature<=0.0221);
     assert(maximumHeight-minimumHeight>12.0);
 
     world::TrackGenerator poolGenerator(0x12345678U);
@@ -96,8 +99,11 @@ int main() {
         world::kWorldTerrainAmplitude,seed);
     const double terrainOtherSeed=world::terrainHeightAt(123.5,-47.25,
         world::kWorldTerrainAmplitude,seed+1U);
+    const double terrainOffset=world::terrainHeightAt(219.5,-47.25,
+        world::kWorldTerrainAmplitude,seed);
     assert(std::abs(terrainA-terrainB)<1.0e-12);
     assert(std::abs(terrainA-terrainOtherSeed)>1.0e-5);
+    assert(std::abs(terrainA-terrainOffset)>1.0e-5);
 
     const auto biomeA=world::biomeAtWorldPosition(400,-700,seed);
     const auto biomeB=world::biomeAtWorldPosition(400,-700,seed);
@@ -107,7 +113,7 @@ int main() {
         const double curvature=world::roadCurvatureAt(distance,seed);
         positiveCurvature=positiveCurvature||curvature>0.003;
         negativeCurvature=negativeCurvature||curvature< -0.003;
-        assert(std::abs(curvature)<=0.017);
+        assert(std::abs(curvature)<=0.0221);
     }
     assert(positiveCurvature&&negativeCurvature);
 
@@ -165,6 +171,6 @@ int main() {
     (void)physics::evaluateRoadBoundary(reversingOffRoad,1.3,0,7.6,1.0/60.0);
     assert(reversingOffRoad.speedMph<=0.0&&reversingOffRoad.speedMph>-5.0);
 
-    std::cout<<"Native core tests passed: seeded continuous road, terrain, chunk continuity, streaming and physics.\n";
+    std::cout<<"Native core tests passed: seeded switchback road, non-repeating terrain, chunk continuity, streaming and physics.\n";
     return 0;
 }
