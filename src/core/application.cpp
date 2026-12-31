@@ -115,7 +115,7 @@ void Application::restart() {
 }
 
 void Application::updateProgress(double frameTime) {
-    const double travelled=std::max(0.0,car_.state.distance-42.0);
+    const double travelled=car_.state.totalDistanceMeters;
     raceDistanceMeters_=std::max(raceDistanceMeters_,travelled);
     if(raceDistanceMeters_>bestDistanceMeters_)
         bestDistanceMeters_=raceDistanceMeters_;
