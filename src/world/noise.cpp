@@ -231,17 +231,17 @@ double terrainHeightAt(
     // The smaller warp adds local bends without introducing chunk seams because
     // every field is sampled in absolute world coordinates.
     const double macroWarpX = sampleFractalNoise2D(
-        worldX * 0.00058, worldZ * 0.00058, seed ^ 0x4f1bbcdcU, 3) * 88.0;
+        worldX * 0.00058, worldZ * 0.00058, seed ^ 0x4f1bbcdcU, 2) * 88.0;
     const double macroWarpZ = sampleFractalNoise2D(
         worldX * 0.00058 + 19.7, worldZ * 0.00058 - 11.3,
-        seed ^ 0x7f4a7c15U, 3) * 88.0;
+        seed ^ 0x7f4a7c15U, 2) * 88.0;
     const double warpedX = worldX + macroWarpX;
     const double warpedZ = worldZ + macroWarpZ;
     const double detailWarpX = sampleFractalNoise2D(
-        warpedX * 0.0024, warpedZ * 0.0024, seed ^ 0x6a09e667U, 2) * 17.0;
+        warpedX * 0.0024, warpedZ * 0.0024, seed ^ 0x6a09e667U, 1) * 17.0;
     const double detailWarpZ = sampleFractalNoise2D(
         warpedX * 0.0024 - 7.1, warpedZ * 0.0024 + 13.9,
-        seed ^ 0xbb67ae85U, 2) * 17.0;
+        seed ^ 0xbb67ae85U, 1) * 17.0;
     const double x = warpedX + detailWarpX;
     const double z = warpedZ + detailWarpZ;
 
@@ -268,17 +268,17 @@ double terrainHeightAt(
 
     // Shared continental elevation keeps all biomes part of one coherent world.
     const double continental = sampleFractalNoise2D(
-        x * 0.00046, z * 0.00046, seed ^ 0x243f6a88U, 5);
+        x * 0.00046, z * 0.00046, seed ^ 0x243f6a88U, 4);
     const double rolling = sampleFractalNoise2D(
-        x * 0.00172, z * 0.00172, seed ^ 0x85a308d3U, 4);
+        x * 0.00172, z * 0.00172, seed ^ 0x85a308d3U, 3);
     const double fine = sampleFractalNoise2D(
-        x * 0.0068, z * 0.0068, seed ^ 0x03707344U, 3);
+        x * 0.0068, z * 0.0068, seed ^ 0x03707344U, 2);
 
     // Desert: elongated, gently migrating dune fields rather than generic hills.
     const double duneU = x * 0.00185 + z * 0.00038;
     const double duneV = z * 0.00082 - x * 0.00017;
     const double duneSource = sampleFractalNoise2D(
-        duneU, duneV, seed ^ 0x3c6ef372U, 4);
+        duneU, duneV, seed ^ 0x3c6ef372U, 3);
     const double duneCrests = 1.0 - std::abs(duneSource);
     const double desertShape =
         continental * 0.31 + rolling * 0.10 +
@@ -292,9 +292,9 @@ double terrainHeightAt(
 
     // Snow: broader, softer highlands with subdued small-scale roughness.
     const double snowMounds = sampleFractalNoise2D(
-        x * 0.00122, z * 0.00122, seed ^ 0x510e527fU, 4);
-    const double snowRidges = 1.0 - std::abs(sampleFractalNoise2D(
-        x * 0.00172, z * 0.00172, seed ^ 0x9b05688cU, 3));
+        x * 0.00122, z * 0.00122, seed ^ 0x510e527fU, 3);
+    const double snowRidges = 1.0 - std::abs(sampleGradientNoise2D(
+        x * 0.00172, z * 0.00172, seed ^ 0x9b05688cU));
     const double snowShape =
         continental * 0.42 + snowMounds * 0.20 +
         (snowRidges - 0.36) * 0.075 + fine * 0.012;
@@ -302,12 +302,12 @@ double terrainHeightAt(
     // Mountain: layered ridge noise and an erosion-like mask form spines,
     // saddles and valleys. Squaring the ridge signal narrows the high crests.
     const double ridgeSource = sampleFractalNoise2D(
-        x * 0.00091, z * 0.00108, seed ^ 0x1f83d9abU, 5);
+        x * 0.00091, z * 0.00108, seed ^ 0x1f83d9abU, 4);
     const double ridge = 1.0 - std::abs(ridgeSource);
     const double secondaryRidge = 1.0 - std::abs(sampleFractalNoise2D(
-        x * 0.00215, z * 0.00215, seed ^ 0x5be0cd19U, 4));
+        x * 0.00215, z * 0.00215, seed ^ 0x5be0cd19U, 2));
     const double erosion = sampleFractalNoise2D(
-        x * 0.0036, z * 0.0036, seed ^ 0xcbbb9d5dU, 3);
+        x * 0.0036, z * 0.0036, seed ^ 0xcbbb9d5dU, 2);
     const double mountainShape =
         continental * 0.29 + rolling * 0.085 +
         (ridge * ridge - 0.20) * 0.43 +
