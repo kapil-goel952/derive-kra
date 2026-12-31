@@ -185,12 +185,6 @@ void appendTerrainGrid(
         }
     }
 
-    constexpr std::array<std::array<std::uint32_t, 3>, 2> triangles{{
-        {{0U, 0U, 0U}}, // Replaced with cell-relative indices below.
-        {{0U, 0U, 0U}}
-    }};
-    (void)triangles;
-
     for (int row = 0; row < rowSegments; ++row) {
         for (int column = 0; column < columnSegments; ++column) {
             const auto cellBase = static_cast<std::uint32_t>(row * stride + column);
