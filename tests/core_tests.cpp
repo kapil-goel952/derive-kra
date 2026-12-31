@@ -125,6 +125,33 @@ int main() {
     assert(std::abs(terrainA-terrainOtherSeed)>1.0e-5);
     assert(std::abs(terrainA-terrainOffset)>1.0e-5);
 
+    // The richer terrain field must remain continuous at arbitrary world
+    // coordinates and deterministic regardless of streaming/rebuild order.
+    const double terrainNearby=world::terrainHeightAt(
+        123.75,-47.25,world::kWorldTerrainAmplitude,seed);
+    const double terrainNearbyRepeat=world::terrainHeightAt(
+        123.75,-47.25,world::kWorldTerrainAmplitude,seed);
+    assert(std::isfinite(terrainNearby));
+    assert(std::abs(terrainNearby-terrainNearbyRepeat)<1.0e-12);
+    assert(std::abs(terrainNearby-terrainA)<1.0);
+    const double doubledTerrain=world::terrainHeightAt(
+        123.5,-47.25,world::kWorldTerrainAmplitude*2.0,seed);
+    assert(std::abs(doubledTerrain-terrainA*2.0)<1.0e-9);
+
+    double terrainMinimum=1.0e9,terrainMaximum=-1.0e9;
+    for(double z=-1800.0;z<=1800.0;z+=90.0) {
+        for(double x=-1800.0;x<=1800.0;x+=90.0) {
+            const double height=world::terrainHeightAt(
+                x,z,world::kWorldTerrainAmplitude,seed);
+            assert(std::isfinite(height));
+            terrainMinimum=std::min(terrainMinimum,height);
+            terrainMaximum=std::max(terrainMaximum,height);
+        }
+    }
+    assert(terrainMaximum-terrainMinimum>12.0);
+    assert(terrainMaximum<world::kWorldTerrainAmplitude*1.5);
+    assert(terrainMinimum>-world::kWorldTerrainAmplitude*1.5);
+
     const auto biomeA=world::biomeAtWorldPosition(400,-700,seed);
     const auto biomeB=world::biomeAtWorldPosition(400,-700,seed);
     assert(biomeA==biomeB);
