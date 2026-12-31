@@ -465,13 +465,15 @@ void Renderer::draw(world::TrackWorld& track,const physics::CarController& car,
                 p2=center+side+vertical;p3=center-side+vertical;
             }
             const std::size_t base=i*4U;
-            const auto makeVertex=[&](const glm::vec3& point) {
-                return world::SurfaceVertex{point,{0,1,0},{0,0},particleColor};
+            const auto makeVertex=[&](const glm::vec3& point,const glm::vec2& uv) {
+                return world::SurfaceVertex{point,{0,1,0},uv,particleColor};
             };
-            offRoadParticleVertices_[base]=makeVertex(p0);
-            offRoadParticleVertices_[base+1U]=makeVertex(p1);
-            offRoadParticleVertices_[base+2U]=makeVertex(p2);
-            offRoadParticleVertices_[base+3U]=makeVertex(p3);
+            // Per-quad UVs let the fragment shader soften particle silhouettes
+            // instead of drawing every dust puff/leaf as a hard-edged rectangle.
+            offRoadParticleVertices_[base]=makeVertex(p0,{0.0F,0.0F});
+            offRoadParticleVertices_[base+1U]=makeVertex(p1,{1.0F,0.0F});
+            offRoadParticleVertices_[base+2U]=makeVertex(p2,{1.0F,1.0F});
+            offRoadParticleVertices_[base+3U]=makeVertex(p3,{0.0F,1.0F});
         }
         if(!offRoadParticlesUploaded_) {
             offRoadParticlesGpu_.upload(offRoadParticleVertices_,offRoadParticleIndices_,GL_DYNAMIC_DRAW);

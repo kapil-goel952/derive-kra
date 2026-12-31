@@ -12,7 +12,16 @@ uniform int uSurfaceKind;
 out vec4 FragColor;
 void main() {
     if(uSurfaceKind==4) {
-        FragColor=vec4(vColor,0.66);
+        // Soft elliptical falloff removes the visible billboard edges in the
+        // dust trail while retaining lightweight alpha-blended quads.
+        vec2 centered=(vUv-vec2(0.5))*2.0;
+        float radius=length(centered*vec2(0.88,1.0));
+        float edgeFade=1.0-smoothstep(0.52,1.0,radius);
+        float heightFade=smoothstep(0.0,0.16,vUv.y)*
+            (1.0-0.28*smoothstep(0.62,1.0,vUv.y));
+        float alpha=0.66*edgeFade*heightFade;
+        if(alpha<0.008) discard;
+        FragColor=vec4(vColor,alpha);
         return;
     }
     if(uSurfaceKind==3) {
