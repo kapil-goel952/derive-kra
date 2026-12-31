@@ -67,6 +67,7 @@ void updateCarPhysics(
     const double speedMetresPerSecond=car.speedMph*0.44704;
     car.x+=std::sin(car.worldHeading)*speedMetresPerSecond*dt;
     car.z+=std::cos(car.worldHeading)*speedMetresPerSecond*dt;
+    car.totalDistanceMeters+=std::abs(speedMetresPerSecond)*dt;
 }
 
 BoundaryResult evaluateRoadBoundary(
