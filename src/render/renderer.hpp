@@ -55,6 +55,7 @@ private:
     GLint noiseLocation_{-1};
     GpuMesh terrainGpu_;
     GpuMesh carGpu_;
+    GpuMesh offRoadParticlesGpu_;
     GpuMesh hudGpu_;
     std::vector<world::SurfaceVertex> hudVertices_;
     std::size_t hudTextVertexStart_{};
