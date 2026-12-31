@@ -1,6 +1,7 @@
 #include "world/terrain.hpp"
 
 #include "world/noise.hpp"
+#include "world/landforms.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -22,21 +23,25 @@ double terrainBlendAt(double lateralDistance, double roadHalfWidth) noexcept {
 }
 
 double terrainSurfaceHeightAt(
-    double worldX, double worldZ, double fallbackGroundY, double amplitude,
-    const TrackProjection* projection, BiomeId fallbackBiome, std::uint32_t worldSeed
+    const LandformSample& sample,const TrackProjection* projection
 ) noexcept {
-    (void)fallbackBiome; // Biomes affect the palette and props, not the shared height field.
-    (void)fallbackGroundY; // The seeded height field already returns an absolute world height.
-    if (projection == nullptr) {
-        return terrainHeightAt(worldX, worldZ, amplitude, worldSeed) - kRoadClearance;
-    }
-    const double halfWidth = std::max(0.0, projection->roadHalfWidth);
-    const double blend = terrainBlendAt(projection->lateralOffset, halfWidth);
-    const double edgeOffset = clamp(projection->lateralOffset, -halfWidth, halfWidth);
-    const double bankOffset = std::sin(projection->bank) * edgeOffset * (1.0 - blend);
-    const double roadY = projection->center.y + bankOffset;
-    const double terrainY = terrainHeightAt(worldX, worldZ, amplitude, worldSeed);
-    return roadY + (terrainY - roadY) * blend - kRoadClearance;
+    if(projection==nullptr)return sample.height-kRoadClearance;
+    const double halfWidth=std::max(0.0,projection->roadHalfWidth);
+    const double blend=terrainBlendAt(projection->lateralOffset,halfWidth);
+    const double edgeOffset=clamp(projection->lateralOffset,-halfWidth,halfWidth);
+    const double bankOffset=std::sin(projection->bank)*edgeOffset*(1.0-blend);
+    const double roadY=projection->center.y+bankOffset;
+    return roadY+(sample.height-roadY)*blend-kRoadClearance;
+}
+
+double terrainSurfaceHeightAt(
+    double worldX,double worldZ,double fallbackGroundY,double amplitude,
+    const TrackProjection* projection,BiomeId fallbackBiome,std::uint32_t worldSeed
+) noexcept {
+    (void)fallbackBiome;
+    (void)fallbackGroundY;
+    const auto sample=sampleLandformAt(worldX,worldZ,amplitude,worldSeed);
+    return terrainSurfaceHeightAt(sample,projection);
 }
 
 } // namespace racing::world

@@ -9,7 +9,7 @@
 
 namespace racing::world {
 
-enum class BiomeId : std::uint8_t { Desert, Snow, Forest, Mountain };
+enum class BiomeId : std::uint8_t { Desert, Snow, Forest, Grassland, Mountain };
 enum class SurfaceType : std::uint8_t { Asphalt, Gravel, Ice, Mud };
 
 struct BiomePalette {
@@ -128,6 +128,7 @@ struct SurfaceVertex {
         case BiomeId::Desert: return "Desert";
         case BiomeId::Snow: return "Snow";
         case BiomeId::Forest: return "Forest";
+        case BiomeId::Grassland: return "Grassland";
         case BiomeId::Mountain: return "Mountain";
     }
     return "Unknown";

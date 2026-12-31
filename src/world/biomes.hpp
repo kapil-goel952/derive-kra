@@ -7,6 +7,6 @@
 namespace racing::world {
 
 [[nodiscard]] const BiomeDefinition& biomeDefinition(BiomeId id);
-[[nodiscard]] const std::array<BiomeId, 4>& allBiomeIds() noexcept;
+[[nodiscard]] const std::array<BiomeId, 5>& allBiomeIds() noexcept;
 
 } // namespace racing::world

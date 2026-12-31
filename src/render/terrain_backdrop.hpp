@@ -1,6 +1,7 @@
 #pragma once
 
 #include "world/tile_pool.hpp"
+#include "world/landforms.hpp"
 #include "world/track_world.hpp"
 
 #include <cstdint>
@@ -12,9 +13,11 @@ public:
                 world::BiomeId biome,std::uint32_t worldSeed,
                 const world::TrackWorld& track);
     [[nodiscard]] const world::CpuMesh& mesh() const noexcept { return mesh_; }
+    [[nodiscard]] const world::CpuMesh& waterMesh() const noexcept { return waterMesh_; }
     [[nodiscard]] std::uint64_t revision() const noexcept { return revision_; }
 private:
     world::CpuMesh mesh_;
+    world::CpuMesh waterMesh_;
     double lastX_{},lastZ_{},lastAmplitude_{};
     world::BiomeId lastBiome_{world::BiomeId::Desert};
     std::uint32_t lastSeed_{};

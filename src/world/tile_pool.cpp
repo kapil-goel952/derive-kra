@@ -27,6 +27,7 @@ enum class PropKind : std::uint8_t {
     Mesa,
     SnowPine,
     SnowRock,
+    GrassClump,
     ChevronLeft,
     ChevronRight
 };
@@ -166,6 +167,7 @@ void appendRock(CpuMesh& mesh,const glm::dvec3& center,double scale,double yaw,c
         case PropKind::Mesa:return {0.66F,0.30F,0.17F};
         case PropKind::SnowPine:return {0.72F,0.84F,0.88F};
         case PropKind::SnowRock:return {0.82F,0.88F,0.91F};
+        case PropKind::GrassClump:return {0.48F,0.61F,0.25F};
         case PropKind::ChevronLeft:
         case PropKind::ChevronRight:return {0.84F,0.15F,0.12F};
     }
@@ -194,17 +196,20 @@ void appendProps(TrackTile& tile,const TrackChunk& chunk) {
         std::array<PropKind,3> kinds{};
         if(localBiome==BiomeId::Desert)kinds={PropKind::Cactus,PropKind::Boulder,PropKind::Mesa};
         else if(localBiome==BiomeId::Forest)kinds={PropKind::Pine,PropKind::Deciduous,PropKind::Boulder};
+        else if(localBiome==BiomeId::Grassland)kinds={PropKind::GrassClump,PropKind::GrassClump,PropKind::Boulder};
         else if(localBiome==BiomeId::Snow)kinds={PropKind::SnowPine,PropKind::SnowRock,PropKind::SnowRock};
         else kinds={PropKind::Pine,PropKind::Boulder,PropKind::Mesa};
 
         const PropKind kind=kinds[static_cast<std::size_t>(random.integer(0,2))];
         const bool isTree=kind==PropKind::Pine||kind==PropKind::SnowPine||kind==PropKind::Deciduous;
         const bool isRock=kind==PropKind::Boulder||kind==PropKind::SnowRock;
+        const bool isGrass=kind==PropKind::GrassClump;
         // The visible tree height is 3.05 scale units; choose it as a
         // car-length multiple. Rocks are sized from the 2 m car width.
         const double scale=isTree
             ?(kCarReferenceLength*(1.35+random.next()*0.9))/3.05
             :isRock?(kCarReferenceWidth*(0.55+random.next()*0.85))/1.2
+            :isGrass?(0.75+random.next()*0.75)
             :(kCarReferenceLength*(0.30+random.next()*0.22))/2.1;
         const double ground=sampleTerrain(chunk,x,z,point.position.y);
         const double step=2.0;
@@ -236,6 +241,13 @@ void appendProps(TrackTile& tile,const TrackChunk& chunk) {
         } else if(kind==PropKind::Boulder||kind==PropKind::SnowRock) {
             appendRock(tile.props,origin+glm::dvec3(0,0.55*scale,0),1.25*scale,yaw,foliage);
             colliderRadius=0.82*scale;crashOnHit=scale>=1.75;
+        } else if(kind==PropKind::GrassClump) {
+            appendCone(tile.props,origin+glm::dvec3(-0.20*scale,0.04*scale,0),
+                0.24*scale,0.54*scale,yaw,foliage,5);
+            appendCone(tile.props,origin+glm::dvec3(0.18*scale,0.04*scale,0.08*scale),
+                0.21*scale,0.43*scale,yaw+1.1,foliage*1.04F,5);
+            appendCone(tile.props,origin+glm::dvec3(0.02*scale,0.04*scale,-0.18*scale),
+                0.18*scale,0.36*scale,yaw+2.0,foliage*0.92F,5);
         } else if(kind==PropKind::Cactus) {
             appendBox(tile.props,origin+glm::dvec3(0,1.05*scale,0),
                 glm::dvec3(0.34*scale,2.1*scale,0.34*scale),yaw,foliage);
@@ -334,8 +346,17 @@ void TilePool::buildTile(TrackTile& tile,const TrackChunk& chunk) {
                 -std::sin(point.pitch)*std::cos(point.heading)
             ));
             const float uvV=static_cast<float>(texturePhase+(point.distance-chunk.startDistance)/12.0);
-            const glm::vec3 color=chunk.biome==BiomeId::Snow?glm::vec3(0.28F,0.31F,0.34F):
-                chunk.biome==BiomeId::Desert?glm::vec3(0.26F,0.27F,0.28F):glm::vec3(0.23F,0.26F,0.24F);
+            const glm::vec3 asphaltColor=chunk.biome==BiomeId::Snow?glm::vec3(0.28F,0.31F,0.34F):
+                chunk.biome==BiomeId::Desert?glm::vec3(0.26F,0.27F,0.28F):
+                chunk.biome==BiomeId::Mountain?glm::vec3(0.23F,0.25F,0.25F):glm::vec3(0.22F,0.25F,0.22F);
+            glm::vec3 color=asphaltColor;
+            if(chunk.surface==SurfaceType::Gravel)
+                color=chunk.biome==BiomeId::Desert?glm::vec3(0.47F,0.34F,0.22F):
+                    glm::vec3(0.39F,0.34F,0.25F);
+            else if(chunk.surface==SurfaceType::Mud)
+                color={0.29F,0.22F,0.16F};
+            else if(chunk.surface==SurfaceType::Ice)
+                color={0.48F,0.61F,0.68F};
             tile.road.vertices.push_back({toFloat(position),normal,{side<0.0?0.0F:1.0F,uvV},color});
         }
         const double railOffset=chunk.roadHalfWidth+0.35;

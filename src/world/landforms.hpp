@@ -1,0 +1,39 @@
+#pragma once
+
+#include "world/types.hpp"
+
+#include <cstdint>
+
+namespace racing::world {
+
+// Large-scale geographic identity sampled from the same seeded world field.
+// Biome describes climate/cover; landform describes the shape of the ground.
+enum class LandformKind : std::uint8_t {
+    Plains,
+    RollingHills,
+    MountainRange,
+    Valley,
+    Plateau,
+    Dunes,
+    Basin
+};
+
+struct LandformSample {
+    double height{};
+    double waterSurfaceHeight{};
+    double mountainWeight{};
+    double valleyWeight{};
+    double plateauWeight{};
+    double riverMask{};
+    double lakeMask{};
+    BiomeId biome{BiomeId::Desert};
+    LandformKind landform{LandformKind::Plains};
+};
+
+// Deterministic absolute-world sampling: neighbouring terrain tiles and the
+// road generator receive exactly the same answer for a given coordinate/seed.
+[[nodiscard]] LandformSample sampleLandformAt(
+    double worldX, double worldZ, double amplitude, std::uint32_t seed
+) noexcept;
+
+} // namespace racing::world

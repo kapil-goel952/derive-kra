@@ -11,6 +11,15 @@ uniform float uNormalStrength;
 uniform int uSurfaceKind;
 out vec4 FragColor;
 void main() {
+    if(uSurfaceKind==5) {
+        float ripple=texture(uNoiseTexture,vUv*1.7).r;
+        float diffuse=max(dot(normalize(vNormal),normalize(-uLightDirection)),0.0);
+        float shimmer=smoothstep(0.70,0.98,ripple)*0.10;
+        vec3 water=vColor*(0.82+0.18*ripple)*(0.78+0.22*diffuse);
+        water+=vec3(0.07,0.12,0.14)*shimmer;
+        FragColor=vec4(water,1.0);
+        return;
+    }
     if(uSurfaceKind==4) {
         // Soft elliptical falloff removes the visible billboard edges in the
         // dust trail while retaining lightweight alpha-blended quads.
