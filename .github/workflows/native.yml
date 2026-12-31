@@ -29,7 +29,11 @@ jobs:
         run: python -m pip install jinja2
 
       - name: Configure
-        run: cmake -S . -B build -G "Visual Studio 18 2026" -A x64 -DRACING_BUILD_GAME=ON -DRACING_BUILD_TESTS=ON
+        shell: pwsh
+        run: |
+          $python = (Get-Command python).Source
+          python -c "import sys, jinja2; print('GLAD generator Python:', sys.executable)"
+          cmake -S . -B build -G "Visual Studio 18 2026" -A x64 "-DPython_EXECUTABLE:FILEPATH=$python" "-DPython3_EXECUTABLE:FILEPATH=$python" "-DPYTHON_EXECUTABLE:FILEPATH=$python" -DRACING_BUILD_GAME=ON -DRACING_BUILD_TESTS=ON
 
       - name: Build Release executable
         run: cmake --build build --config Release --parallel
