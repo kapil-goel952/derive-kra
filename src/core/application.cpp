@@ -114,15 +114,15 @@ int Application::run() {
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,2);
 #else
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_CORE);
-    // OpenGL 3.3 is a widely supported desktop baseline. The renderer only
-    // uses 3.3-era features, so requiring 4.5 unnecessarily excludes older GPUs.
+    // OpenGL 3.1 is the minimum desktop target (including Intel HD Graphics
+    // 2000). OpenGL 3.1 predates the core/compatibility profile selection
+    // introduced with 3.2, so leave SDL_GL_CONTEXT_PROFILE_MASK unset.
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,3);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,1);
 #endif
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER,1);
-    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,24);
-    SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE,8);
+    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,16);
+    SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE,0);
     SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS,0);
 
     const SDL_WindowFlags flags=static_cast<SDL_WindowFlags>(
