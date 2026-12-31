@@ -14,7 +14,7 @@ namespace {
 }
 
 [[nodiscard]] const std::array<BiomeDefinition, 5>& definitions() {
-    static const std::array<BiomeDefinition, 4> data{{
+    static const std::array<BiomeDefinition, 5> data{{
         {BiomeId::Desert, "Desert",
          {rgb(117,197,239),rgb(242,207,157),rgb(184,91,50),rgb(216,120,55),rgb(241,177,92),rgb(69,71,74),rgb(201,129,67),rgb(245,221,178),rgb(238,228,206)}},
         {BiomeId::Snow, "Snow",
