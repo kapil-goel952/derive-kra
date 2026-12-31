@@ -184,8 +184,25 @@ int main() {
     const physics::DrivingInput acceleratingTurn{1,true,false};
     physics::updateCarPhysics(roadDriving,acceleratingTurn,1.0/60.0,world::SurfaceType::Asphalt,1.0,1.0);
     physics::updateCarPhysics(offRoadDriving,acceleratingTurn,1.0/60.0,world::SurfaceType::Gravel,0.35,0.42);
-    assert(offRoadDriving.speedMph<roadDriving.speedMph);
-    assert(std::abs(offRoadDriving.yawRate)<std::abs(roadDriving.yawRate));
+    assert(std::abs(offRoadDriving.speedMph-roadDriving.speedMph)<1.0e-12);
+    assert(std::abs(offRoadDriving.yawRate-roadDriving.yawRate)<1.0e-12);
+
+    // Leaving the generated road must not disable engine input or steering.
+    physics::CarController freeDriving(track);
+    freeDriving.state.x+=500.0;
+    freeDriving.state.speedMph=20.0;
+    const double startX=freeDriving.state.x;
+    const double startZ=freeDriving.state.z;
+    for(int i=0;i<30;++i)
+        assert(!freeDriving.update(track,physics::DrivingInput{1,true,false},1.0/60.0));
+    assert(!freeDriving.crashed);
+    assert(freeDriving.state.speedMph>20.0);
+    assert(std::abs(freeDriving.state.x-startX)+std::abs(freeDriving.state.z-startZ)>0.1);
+    const double beforeReverse=freeDriving.state.totalDistanceMeters;
+    for(int i=0;i<30;++i)
+        assert(!freeDriving.update(track,physics::DrivingInput{0,false,true},1.0/60.0));
+    assert(freeDriving.state.speedMph<0.0);
+    assert(freeDriving.state.totalDistanceMeters>=beforeReverse);
 
     physics::CarState boundaryCar{};
     const auto safe=physics::evaluateRoadBoundary(boundaryCar,0,0,7.6,1.0/60.0);
