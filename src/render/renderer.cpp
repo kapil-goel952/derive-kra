@@ -114,6 +114,14 @@ Renderer::Renderer() {
     createNoiseTexture();
     createCarMesh();
     createHudMesh();
+    constexpr std::size_t particleCount=24U;
+    offRoadParticleVertices_.resize(particleCount*4U);
+    offRoadParticleIndices_.reserve(particleCount*6U);
+    for(std::size_t i=0;i<particleCount;++i) {
+        const auto base=static_cast<std::uint32_t>(i*4U);
+        offRoadParticleIndices_.insert(offRoadParticleIndices_.end(),
+            {base,base+1U,base+2U,base,base+2U,base+3U});
+    }
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_CULL_FACE);
     glCullFace(GL_BACK);
@@ -352,50 +360,76 @@ void Renderer::draw(world::TrackWorld& track,const physics::CarController& car,
     }
     drawMesh(carGpu_,carModel(car),2);
 
-    // A compact camera-facing particle puff follows the rear tyres only while
-    // the vehicle is outside the drivable road surface.
+    // Biome-specific off-road debris. Nothing is submitted while the car
+    // footprint is on the drivable road surface.
     world::TrackProjection roadProjection{};
     const bool onRoad=track.projectPosition(car.state.x,car.state.z,roadProjection,false,0.0)&&
         std::abs(roadProjection.lateralOffset)<=roadProjection.roadHalfWidth;
     if(!onRoad) {
-        std::vector<world::SurfaceVertex> particleVertices;
-        std::vector<std::uint32_t> particleIndices;
-        constexpr int particleCount=22;
-        particleVertices.reserve(particleCount*4U);
-        particleIndices.reserve(particleCount*6U);
+        constexpr std::size_t particleCount=24U;
         const double time=static_cast<double>(SDL_GetTicks())*0.001;
         const auto particleBiome=world::biomeAtWorldPosition(car.state.x,car.state.z,track.seed());
         const glm::vec3 particleColor=particleBiome==world::BiomeId::Desert
             ?glm::vec3(0.78F,0.61F,0.36F)
-            :particleBiome==world::BiomeId::Snow?glm::vec3(0.88F,0.94F,1.0F)
-            :particleBiome==world::BiomeId::Forest?glm::vec3(0.28F,0.48F,0.20F)
-            :glm::vec3(0.55F,0.48F,0.38F);
+            :particleBiome==world::BiomeId::Snow?glm::vec3(0.91F,0.96F,1.0F)
+            :particleBiome==world::BiomeId::Forest?glm::vec3(0.30F,0.54F,0.22F)
+            :glm::vec3(0.56F,0.51F,0.43F);
         const glm::vec3 right=glm::normalize(glm::cross(forward,glm::vec3(0,1,0)));
         const glm::vec3 up(0,1,0);
-        for(int i=0;i<particleCount;++i) {
-            const double phase=time*2.4+static_cast<double>(i)*2.399963;
-            const double age=std::fmod(time*1.35+static_cast<double>(i)/particleCount,1.0);
-            const double spread=0.35+age*1.25;
-            const glm::vec3 center=position-forward*static_cast<float>(1.7+age*2.5)+
-                right*static_cast<float>(std::sin(phase)*spread)+
-                up*static_cast<float>(0.12+age*(particleBiome==world::BiomeId::Snow?1.15:0.72));
-            const float size=static_cast<float>(0.10+age*0.25);
-            const glm::vec3 side=right*size,vertical=up*size;
-            const auto base=static_cast<std::uint32_t>(particleVertices.size());
-            for(const glm::vec3& corner:{center-side-vertical,center+side-vertical,
-                                         center+side+vertical,center-side+vertical})
-                particleVertices.push_back({corner,{0,1,0},{0,0},particleColor});
-            particleIndices.insert(particleIndices.end(),{base,base+1U,base+2U,base,base+2U,base+3U});
+        for(std::size_t i=0;i<particleCount;++i) {
+            const double phase=time*2.1+static_cast<double>(i)*2.399963;
+            const double age=std::fmod(time*1.25+static_cast<double>(i)/particleCount,1.0);
+            const double spread=0.25+age*1.35;
+            const glm::vec3 trail=position-forward*static_cast<float>(1.55+age*2.6)+
+                right*static_cast<float>(std::sin(phase)*spread);
+
+            glm::vec3 p0{},p1{},p2{},p3{};
+            if(particleBiome==world::BiomeId::Forest) {
+                // Green terrain kicks up narrow grass/leaf blades close to the ground.
+                const glm::vec3 root=trail+up*static_cast<float>(0.10+0.08*std::sin(phase));
+                const glm::vec3 bladeSide=glm::normalize(right*static_cast<float>(std::cos(phase))+
+                    forward*static_cast<float>(std::sin(phase)))*static_cast<float>(0.035+age*0.018);
+                const glm::vec3 tip=root+up*static_cast<float>(0.32+age*0.48)+
+                    right*static_cast<float>(0.08*std::sin(phase*1.7));
+                p0=root-bladeSide;p1=root+bladeSide;
+                p2=tip+bladeSide*0.22F;p3=tip-bladeSide*0.22F;
+            } else {
+                // Desert and mountain use spreading dust; snow uses finer,
+                // slower flakes that drift higher behind the rear tyres.
+                const bool snow=particleBiome==world::BiomeId::Snow;
+                const float size=snow
+                    ?static_cast<float>(0.045+age*0.07)
+                    :static_cast<float>(0.16+age*(particleBiome==world::BiomeId::Desert?0.52:0.34));
+                const float lift=snow?static_cast<float>(0.20+age*1.35)
+                    :static_cast<float>(0.12+age*0.56);
+                const glm::vec3 center=trail+up*lift+
+                    right*static_cast<float>(0.12*std::cos(phase*1.3));
+                const glm::vec3 side=right*size;
+                const glm::vec3 vertical=up*size*(snow?1.0F:0.78F);
+                p0=center-side-vertical;p1=center+side-vertical;
+                p2=center+side+vertical;p3=center-side+vertical;
+            }
+            const std::size_t base=i*4U;
+            const auto makeVertex=[&](const glm::vec3& point) {
+                return world::SurfaceVertex{point,{0,1,0},{0,0},particleColor};
+            };
+            offRoadParticleVertices_[base]=makeVertex(p0);
+            offRoadParticleVertices_[base+1U]=makeVertex(p1);
+            offRoadParticleVertices_[base+2U]=makeVertex(p2);
+            offRoadParticleVertices_[base+3U]=makeVertex(p3);
         }
-        offRoadParticlesGpu_.upload(particleVertices,particleIndices,GL_DYNAMIC_DRAW);
+        if(!offRoadParticlesUploaded_) {
+            offRoadParticlesGpu_.upload(offRoadParticleVertices_,offRoadParticleIndices_,GL_DYNAMIC_DRAW);
+            offRoadParticlesUploaded_=true;
+        } else {
+            offRoadParticlesGpu_.updateVertices(offRoadParticleVertices_);
+        }
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
         glDepthMask(GL_FALSE);
         drawMesh(offRoadParticlesGpu_,glm::mat4(1.0F),4);
         glDepthMask(GL_TRUE);
         glDisable(GL_BLEND);
-    } else {
-        offRoadParticlesGpu_.reset();
     }
     drawHud(width,height,car.state.speedMph,showTouchHud,distanceMeters,
         bestDistanceMeters,notification);
