@@ -45,7 +45,7 @@ struct TrackSurfaceSegment {
     std::size_t chunkIndex{};
     BiomeId biome{BiomeId::Desert};
     SurfaceType surface{SurfaceType::Asphalt};
-    double roadHalfWidth{7.6};
+    double roadHalfWidth{5.45};
     bool launchRamp{};
 
     double startDistance{};
@@ -74,7 +74,7 @@ struct TrackChunk {
     bool hasTransition{};
     std::string definitionId;
     SurfaceType surface{SurfaceType::Asphalt};
-    double roadHalfWidth{7.6};
+    double roadHalfWidth{5.45};
     double turnAngle{};
     double startDistance{};
     double endDistance{};
@@ -92,7 +92,7 @@ struct TrackProjection {
     double bank{};
     glm::dvec3 normal{0.0, 1.0, 0.0};
     double lateralOffset{};
-    double roadHalfWidth{7.6};
+    double roadHalfWidth{5.45};
     SurfaceType surface{SurfaceType::Asphalt};
     BiomeId biome{BiomeId::Desert};
     std::size_t chunkIndex{};
