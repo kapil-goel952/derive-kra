@@ -38,6 +38,7 @@ int main() {
         assert(a.biome==b.biome);
         assert(a.surface==b.surface);
         assert(a.roadHalfWidth==b.roadHalfWidth);
+        assert(a.roadHalfWidth>=5.0&&a.roadHalfWidth<=5.9);
         if(hasPrevious) {
             assert(glm::length(previousEnd-a.points.front().position)<1.0e-8);
             assert(std::abs(angleDelta(previousHeading,a.points.front().heading))<1.0e-8);
