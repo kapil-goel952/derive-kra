@@ -4,11 +4,13 @@
 #include "world/track_world.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <cmath>
 #include <cstdint>
 #include <iostream>
 #include <map>
+#include <limits>
 #include <set>
 #include <tuple>
 #include <utility>
@@ -18,7 +20,6 @@ using namespace racing;
 namespace {
 constexpr int kBoundarySegments = 64;
 constexpr double kBoundaryEpsilon = 0.0005;
-constexpr double kWaterThreshold = 0.46;
 
 using CoordinateKey = std::pair<long long, long long>;
 using WaterPointKey = std::tuple<long long, long long, long long>;
