@@ -83,7 +83,7 @@ if(RACING_BUILD_GAME)
             target_compile_options(main PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
         endif()
     else()
-        glad_add_library(racing_glad STATIC REPRODUCIBLE API gl:core=4.5)
+        glad_add_library(racing_glad STATIC REPRODUCIBLE API gl:core=3.1)
         find_package(OpenGL REQUIRED)
         add_executable(endless_drive
             src/main.cpp
