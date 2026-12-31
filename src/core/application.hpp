@@ -44,6 +44,7 @@ private:
     std::unique_ptr<render::Renderer> renderer_;
     std::filesystem::path progressPath_;
     double bestDistanceMeters_{};
+    double lastSavedBestMeters_{};
     double raceDistanceMeters_{};
     double nextCheckpointMeters_{1000.0};
     double notificationSeconds_{};
