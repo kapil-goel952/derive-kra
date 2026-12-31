@@ -213,19 +213,13 @@ void Renderer::draw(world::TrackWorld& track,const physics::CarController& car,
     syncWorld(track);
 
     const auto biome=track.biomeAt(car.state.distance);
-    const double targetAmplitude=biome.current==world::BiomeId::Desert?9.0:
-        biome.current==world::BiomeId::Forest?6.0:
-        biome.current==world::BiomeId::Mountain?8.0:7.0;
-    const double previousAmplitude=biome.previous==world::BiomeId::Desert?9.0:
-        biome.previous==world::BiomeId::Forest?6.0:
-        biome.previous==world::BiomeId::Mountain?8.0:7.0;
-    const double amplitude=biome.hasPrevious?
-        previousAmplitude+(targetAmplitude-previousAmplitude)*biome.progress:targetAmplitude;
+    constexpr double terrainAmplitude=world::kWorldTerrainAmplitude;
     world::PathSample playerSample{};
     const double roadGroundY=track.sampleAt(car.state.distance,playerSample)
         ? playerSample.position.y
         : car.height+0.325;
-    terrainBackdrop_.update(car.state.x,car.state.z,roadGroundY,amplitude,biome.current,track);
+    terrainBackdrop_.update(car.state.x,car.state.z,roadGroundY,terrainAmplitude,
+        biome.current,track.seed(),track);
     if(terrainRevision_!=terrainBackdrop_.revision()) {
         terrainGpu_.upload(terrainBackdrop_.mesh().vertices,terrainBackdrop_.mesh().indices);
         terrainRevision_=terrainBackdrop_.revision();
