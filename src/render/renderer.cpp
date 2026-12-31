@@ -22,9 +22,10 @@ namespace {
 #else
     const std::string profile="gl/";
 #endif
-    char* executableDirectory=SDL_GetBasePath();
+    // SDL3 caches and owns this path; the returned pointer is const and must
+    // not be freed by the application.
+    const char* executableDirectory=SDL_GetBasePath();
     const std::string base=executableDirectory!=nullptr?executableDirectory:"./";
-    if(executableDirectory!=nullptr)SDL_free(executableDirectory);
     return base+"shaders/"+profile+file;
 }
 
