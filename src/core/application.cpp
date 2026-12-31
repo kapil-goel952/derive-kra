@@ -250,7 +250,7 @@ int Application::run() {
             title<<"Endless Drive — "<<static_cast<int>(car_.state.speedMph)<<" MPH — "
                  <<static_cast<unsigned long long>(raceDistanceMeters_)<<" m — "
                  <<world::biomeName(track_.biomeAt(car_.state.distance).current)
-                 <<" — WASD / arrows • R new race";
+                 <<" — Seed "<<activeSeed_<<" — WASD / arrows • R new race";
             SDL_SetWindowTitle(window_,title.str().c_str());
             titleTimer=0.0;
         }
