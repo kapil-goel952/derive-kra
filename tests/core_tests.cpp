@@ -113,6 +113,12 @@ int main() {
     const auto biomeA=world::biomeAtWorldPosition(400,-700,seed);
     const auto biomeB=world::biomeAtWorldPosition(400,-700,seed);
     assert(biomeA==biomeB);
+    bool seenBiomes[4]{};
+    for(double worldZ=0.0;worldZ<=50000.0;worldZ+=500.0) {
+        const auto biome=world::biomeAtWorldPosition(0.0,worldZ,seed);
+        seenBiomes[static_cast<std::size_t>(biome)]=true;
+    }
+    assert(seenBiomes[0]&&seenBiomes[1]&&seenBiomes[2]&&seenBiomes[3]);
     bool positiveCurvature=false,negativeCurvature=false;
     for(double distance=0.0;distance<12000.0;distance+=4.0) {
         const double curvature=world::roadCurvatureAt(distance,seed);
