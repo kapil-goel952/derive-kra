@@ -34,9 +34,18 @@ void main() {
     vec2 duv1=dFdx(vUv);
     vec2 duv2=dFdy(vUv);
     float determinant=duv1.x*duv2.y-duv1.y*duv2.x;
+    // Test the angle between UV gradients, not their absolute screen-space
+    // area. A fixed determinant cutoff incorrectly disabled normal mapping
+    // over large near-camera terrain triangles, creating a visible texture
+    // transition line across the ground.
+    float uvGradientArea=length(duv1)*length(duv2);
+    float uvOrthogonality=abs(determinant)/max(uvGradientArea,1.0e-20);
     vec3 normal=geometricNormal;
-    if(abs(determinant)>0.000001) {
-        vec3 tangent=dp1*duv2.y-dp2*duv1.y;
+    vec3 tangentRaw=dp1*duv2.y-dp2*duv1.y;
+    float tangentLengthSquared=dot(tangentRaw,tangentRaw);
+    if(uvGradientArea>1.0e-12 && uvOrthogonality>1.0e-4 &&
+       tangentLengthSquared>1.0e-20) {
+        vec3 tangent=normalize(tangentRaw);
         tangent=normalize(tangent-geometricNormal*dot(geometricNormal,tangent));
         float orientation=determinant<0.0?-1.0:1.0;
         vec3 bitangent=normalize(cross(geometricNormal,tangent))*orientation;
