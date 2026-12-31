@@ -241,12 +241,13 @@ int main() {
     physics::CarState slowOffRoad{};
     slowOffRoad.speedMph=5.0;
     (void)physics::evaluateRoadBoundary(slowOffRoad,1.3,0,7.6,1.0/60.0);
-    assert(slowOffRoad.speedMph>=0.0&&slowOffRoad.speedMph<5.0);
+    // Leaving the road alone does not apply a movement or speed penalty.
+    assert(slowOffRoad.speedMph==5.0);
 
     physics::CarState reversingOffRoad{};
     reversingOffRoad.speedMph=-5.0;
     (void)physics::evaluateRoadBoundary(reversingOffRoad,1.3,0,7.6,1.0/60.0);
-    assert(reversingOffRoad.speedMph<=0.0&&reversingOffRoad.speedMph>-5.0);
+    assert(reversingOffRoad.speedMph==-5.0);
 
     std::cout<<"Native core tests passed: seeded switchback road, non-repeating terrain, chunk continuity, streaming and physics.\n";
     return 0;
