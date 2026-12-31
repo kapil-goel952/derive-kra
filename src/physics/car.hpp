@@ -23,7 +23,11 @@ struct CarController {
     void restart(world::TrackWorld& track, std::uint32_t seed, double startDistance = 42.0);
 };
 [[nodiscard]] double normalizeAngle(double angle) noexcept;
-void updateCarPhysics(CarState& car, const DrivingInput& input, double deltaTime, world::SurfaceType surface) noexcept;
+void updateCarPhysics(
+    CarState& car, const DrivingInput& input, double deltaTime,
+    world::SurfaceType surface, double tractionMultiplier = 1.0,
+    double speedLimitMultiplier = 1.0
+) noexcept;
 [[nodiscard]] BoundaryResult evaluateRoadBoundary(
     CarState& car, double lateralPosition, double roadHeading,
     double roadHalfWidth, double deltaTime
