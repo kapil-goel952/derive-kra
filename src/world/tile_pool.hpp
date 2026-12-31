@@ -15,6 +15,11 @@ struct CpuMesh {
     void clear() { vertices.clear(); indices.clear(); }
 };
 
+struct PropCollider {
+    double x{},z{},radius{};
+    bool crashOnHit{};
+};
+
 struct TrackTile {
     std::size_t chunkIndex{};
     std::uint32_t seed{};
@@ -23,6 +28,7 @@ struct TrackTile {
     CpuMesh road;
     CpuMesh rails;
     CpuMesh props;
+    std::vector<PropCollider> colliders;
 };
 
 class TilePool {
