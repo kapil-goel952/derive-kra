@@ -62,6 +62,10 @@ int main() {
             // Even the deliberately tight switchback transitions remain
             // continuous enough for the car and road mesh.
             assert(std::abs(angleDelta(previous.heading,current.heading))<0.10);
+            // The route remains forward-progressing in its initial axis, so
+            // seeded sharp bends cannot fold back over an earlier section.
+            assert(current.position.z>previous.position.z);
+            assert(std::abs(current.heading)<1.40);
         }
         assert(glm::length(a.points.back().position-b.points.back().position)<1.0e-9);
         previousEnd=a.points.back().position;
