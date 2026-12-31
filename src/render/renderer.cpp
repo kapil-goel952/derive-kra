@@ -111,7 +111,10 @@ Renderer::Renderer() {
     surfaceKindLocation_=shader_.uniform("uSurfaceKind");
     lightLocation_=shader_.uniform("uLightDirection");
     noiseLocation_=shader_.uniform("uNoiseTexture");
+    normalMapLocation_=shader_.uniform("uNormalTexture");
+    normalStrengthLocation_=shader_.uniform("uNormalStrength");
     createNoiseTexture();
+    createNormalMapTexture();
     createCarMesh();
     createHudMesh();
     constexpr std::size_t particleCount=24U;
@@ -128,6 +131,7 @@ Renderer::Renderer() {
 }
 
 Renderer::~Renderer() {
+    if(normalMapTexture_!=0)glDeleteTextures(1,&normalMapTexture_);
     if(noiseTexture_!=0)glDeleteTextures(1,&noiseTexture_);
 }
 
@@ -147,6 +151,51 @@ void Renderer::createNoiseTexture() {
     glGenTextures(1,&noiseTexture_);
     glBindTexture(GL_TEXTURE_2D,noiseTexture_);
     glTexImage2D(GL_TEXTURE_2D,0,GL_R8,size,size,0,GL_RED,GL_UNSIGNED_BYTE,pixels.data());
+    glGenerateMipmap(GL_TEXTURE_2D);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+    glBindTexture(GL_TEXTURE_2D,0);
+}
+
+
+void Renderer::createNormalMapTexture() {
+    // A small tileable tangent-space normal map is generated once at startup.
+    // This keeps the effect self-contained and avoids shipping large texture assets.
+    constexpr int size=256;
+    constexpr std::uint32_t broadSeed=0x72a4c91dU;
+    constexpr std::uint32_t fineSeed=0x19d3b6e7U;
+    std::vector<float> heights(static_cast<std::size_t>(size*size));
+    std::vector<std::uint8_t> pixels(static_cast<std::size_t>(size*size*3));
+    const auto index=[](int x,int y) {
+        x=(x+size)%size;
+        y=(y+size)%size;
+        return static_cast<std::size_t>(y*size+x);
+    };
+    for(int y=0;y<size;++y) {
+        for(int x=0;x<size;++x) {
+            const double u=static_cast<double>(x)/size;
+            const double v=static_cast<double>(y)/size;
+            const double broad=world::sampleTileableNoise(u*12.0,v*12.0,12,broadSeed);
+            const double fine=world::sampleTileableNoise(u*64.0,v*64.0,64,fineSeed);
+            heights[index(x,y)]=static_cast<float>(broad*0.68+fine*0.32);
+        }
+    }
+    for(int y=0;y<size;++y) {
+        for(int x=0;x<size;++x) {
+            const float dx=(heights[index(x+1,y)]-heights[index(x-1,y)])*0.5F;
+            const float dy=(heights[index(x,y+1)]-heights[index(x,y-1)])*0.5F;
+            const glm::vec3 normal=glm::normalize(glm::vec3(-dx*10.0F,-dy*10.0F,1.0F));
+            const auto offset=index(x,y)*3U;
+            pixels[offset]=static_cast<std::uint8_t>((normal.x*0.5F+0.5F)*255.0F);
+            pixels[offset+1U]=static_cast<std::uint8_t>((normal.y*0.5F+0.5F)*255.0F);
+            pixels[offset+2U]=static_cast<std::uint8_t>((normal.z*0.5F+0.5F)*255.0F);
+        }
+    }
+    glGenTextures(1,&normalMapTexture_);
+    glBindTexture(GL_TEXTURE_2D,normalMapTexture_);
+    glTexImage2D(GL_TEXTURE_2D,0,GL_RGB8,size,size,0,GL_RGB,GL_UNSIGNED_BYTE,pixels.data());
     glGenerateMipmap(GL_TEXTURE_2D);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_REPEAT);
@@ -246,6 +295,8 @@ void Renderer::drawMesh(const GpuMesh& mesh,const glm::mat4& model,int surfaceKi
     glUniformMatrix4fv(modelLocation_,1,GL_FALSE,&model[0][0]);
     glUniformMatrix3fv(normalMatrixLocation_,1,GL_FALSE,&normalMatrix[0][0]);
     glUniform1i(surfaceKindLocation_,surfaceKind);
+    const float normalStrength=surfaceKind==0?0.82F:(surfaceKind==1?0.52F:0.30F);
+    glUniform1f(normalStrengthLocation_,normalStrength);
     mesh.draw();
 }
 
@@ -348,8 +399,12 @@ void Renderer::draw(world::TrackWorld& track,const physics::CarController& car,
     shader_.use();
     glUniform3f(lightLocation_,-0.48F,-0.56F,0.68F);
     glUniform1i(noiseLocation_,0);
+    glUniform1i(normalMapLocation_,1);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D,noiseTexture_);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D,normalMapTexture_);
+    glActiveTexture(GL_TEXTURE0);
     glUniformMatrix4fv(viewProjectionLocation_,1,GL_FALSE,&viewProjection[0][0]);
     drawMesh(terrainGpu_,glm::mat4(1.0F),0);
     for(const auto& [chunkIndex,tile]:activeTiles_) {
@@ -433,6 +488,9 @@ void Renderer::draw(world::TrackWorld& track,const physics::CarController& car,
     }
     drawHud(width,height,car.state.speedMph,showTouchHud,distanceMeters,
         bestDistanceMeters,notification);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D,0);
+    glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D,0);
 }
 

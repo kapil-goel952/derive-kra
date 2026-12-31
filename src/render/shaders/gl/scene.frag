@@ -1,9 +1,12 @@
 #version 140
 in vec3 vNormal;
+in vec3 vWorldPosition;
 in vec2 vUv;
 in vec3 vColor;
 uniform vec3 uLightDirection;
 uniform sampler2D uNoiseTexture;
+uniform sampler2D uNormalTexture;
+uniform float uNormalStrength;
 uniform int uSurfaceKind;
 out vec4 FragColor;
 void main() {
@@ -15,8 +18,6 @@ void main() {
         FragColor=vec4(vColor,1.0);
         return;
     }
-    // Keep the minimum-tier fragment path deliberately inexpensive:
-    // one tiled texture fetch and smoothstep lane masks (no exp/pow).
     float grain=texture(uNoiseTexture,vUv).r;
     float detail=0.94+grain*0.10;
     if(uSurfaceKind==1) {
@@ -24,7 +25,25 @@ void main() {
         float rightLane=1.0-smoothstep(0.034,0.055,abs(vUv.x-0.71));
         detail*=1.0-0.12*max(leftLane,rightLane);
     }
-    vec3 normal=normalize(vNormal);
+
+    // Derivative-built tangent frame keeps the streamed low-poly mesh format
+    // compact while allowing a tiled tangent-space normal map.
+    vec3 geometricNormal=normalize(vNormal);
+    vec3 dp1=dFdx(vWorldPosition);
+    vec3 dp2=dFdy(vWorldPosition);
+    vec2 duv1=dFdx(vUv);
+    vec2 duv2=dFdy(vUv);
+    float determinant=duv1.x*duv2.y-duv1.y*duv2.x;
+    vec3 normal=geometricNormal;
+    if(abs(determinant)>0.000001) {
+        vec3 tangent=dp1*duv2.y-dp2*duv1.y;
+        tangent=normalize(tangent-geometricNormal*dot(geometricNormal,tangent));
+        float orientation=determinant<0.0?-1.0:1.0;
+        vec3 bitangent=normalize(cross(geometricNormal,tangent))*orientation;
+        vec3 mappedNormal=texture(uNormalTexture,vUv*5.0).xyz*2.0-1.0;
+        mappedNormal.xy*=uNormalStrength;
+        normal=normalize(mat3(tangent,bitangent,geometricNormal)*normalize(mappedNormal));
+    }
     float diffuse=max(dot(normal,normalize(-uLightDirection)),0.0);
     float lighting=0.58+0.42*diffuse;
     FragColor=vec4(vColor*detail*lighting,1.0);

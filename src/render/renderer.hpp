@@ -36,6 +36,7 @@ private:
 
     void syncWorld(world::TrackWorld& track);
     void createNoiseTexture();
+    void createNormalMapTexture();
     void createCarMesh();
     void createHudMesh();
     void drawMesh(const GpuMesh& mesh,const glm::mat4& model,int surfaceKind);
@@ -47,12 +48,15 @@ private:
 
     ShaderProgram shader_;
     GLuint noiseTexture_{};
+    GLuint normalMapTexture_{};
     GLint viewProjectionLocation_{-1};
     GLint modelLocation_{-1};
     GLint normalMatrixLocation_{-1};
     GLint surfaceKindLocation_{-1};
     GLint lightLocation_{-1};
     GLint noiseLocation_{-1};
+    GLint normalMapLocation_{-1};
+    GLint normalStrengthLocation_{-1};
     GpuMesh terrainGpu_;
     GpuMesh carGpu_;
     GpuMesh offRoadParticlesGpu_;
