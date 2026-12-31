@@ -5,7 +5,7 @@
 namespace racing::physics {
 struct DrivingInput { int steer{}; bool throttle{}; bool brake{}; };
 struct CarState {
-    double x{}, z{}, distance{}, speedMph{}, lateralPosition{}, worldHeading{};
+    double x{}, z{}, distance{}, totalDistanceMeters{}, speedMph{}, lateralPosition{}, worldHeading{};
     double headingAngle{}, steeringAngle{}, yawRate{}, offRoadTime{};
 };
 struct BoundaryResult {
