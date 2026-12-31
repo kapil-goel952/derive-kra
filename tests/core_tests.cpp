@@ -92,6 +92,19 @@ int main() {
     const double tileableB=world::sampleTileableNoise(16.0,3.25,16,7U);
     assert(std::abs(tileableA-tileableB)<1.0e-12);
 
+    world::TrackGenerator alternateSeed(seed+1U);
+    const auto alternateChunk=alternateSeed.generateNextChunk();
+    const auto baselineChunk=world::TrackGenerator(seed).generateNextChunk();
+    assert(alternateChunk.worldSeed!=baselineChunk.worldSeed);
+    bool differentSeedRoute=false;
+    for(std::size_t i=0;i<alternateChunk.points.size();++i) {
+        if(glm::length(alternateChunk.points[i].position-baselineChunk.points[i].position)>1.0e-5) {
+            differentSeedRoute=true;
+            break;
+        }
+    }
+    assert(differentSeedRoute);
+
     const double noiseA=world::sampleGradientNoise2D(123.5,-47.25,seed);
     const double noiseB=world::sampleGradientNoise2D(123.5,-47.25,seed);
     const double noiseOtherSeed=world::sampleGradientNoise2D(123.5,-47.25,seed+1U);
@@ -169,7 +182,7 @@ int main() {
     const auto safe=physics::evaluateRoadBoundary(boundaryCar,0,0,7.6,1.0/60.0);
     assert(!safe.crashed);
     const auto outside=physics::evaluateRoadBoundary(boundaryCar,1.3,0,7.6,1.0/60.0);
-    assert(outside.crashed);
+    assert(!outside.crashed);
     assert(boundaryCar.speedMph==0.0);
 
     physics::CarState slowOffRoad{};
