@@ -120,4 +120,19 @@ if(RACING_BUILD_TESTS AND NOT ANDROID)
         target_compile_options(racing_core_tests PRIVATE -Wall -Wextra -Wpedantic -Wshadow -UNDEBUG)
     endif()
     add_test(NAME racing_core_tests COMMAND racing_core_tests)
+
+    # The CPU terrain mesh builder has no OpenGL dependency, so its LOD
+    # topology can be validated on both Windows and Linux CI runners.
+    add_executable(terrain_lod_tests
+        tests/terrain_lod_tests.cpp
+        src/render/terrain_backdrop.cpp)
+    target_include_directories(terrain_lod_tests PRIVATE src)
+    target_link_libraries(terrain_lod_tests PRIVATE racing_core)
+    target_compile_features(terrain_lod_tests PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(terrain_lod_tests PRIVATE /W4 /permissive- /EHsc /UNDEBUG)
+    else()
+        target_compile_options(terrain_lod_tests PRIVATE -Wall -Wextra -Wpedantic -Wshadow -UNDEBUG)
+    endif()
+    add_test(NAME terrain_lod_tests COMMAND terrain_lod_tests)
 endif()
