@@ -10,7 +10,7 @@
 
 namespace racing::render {
 namespace {
-constexpr int kGridSegments=80;
+constexpr int kGridSegments=64;
 constexpr double kRadius=900.0;
 constexpr double kDistribution=3.6;
 constexpr double kRecenterDistance=44.0;
@@ -49,7 +49,6 @@ void TerrainBackdrop::update(double centerX,double centerZ,double groundY,double
         }
     }
 
-    const glm::vec3 baseColor=world::biomeDefinition(biome).palette.nearTerrain;
     mesh_.vertices.reserve(count);
     for(int row=0;row<=kGridSegments;++row) {
         for(int column=0;column<=kGridSegments;++column) {
@@ -65,15 +64,28 @@ void TerrainBackdrop::update(double centerX,double centerZ,double groundY,double
                 heights[static_cast<std::size_t>(back*stride+column)])/(dz==0.0?1.0:dz);
             const glm::vec3 normal=glm::normalize(glm::vec3(
                 -static_cast<float>(slopeX),1.0F,-static_cast<float>(slopeZ)));
-            const float u=static_cast<float>(
-                (centerX+coordinates[static_cast<std::size_t>(column)])/world::kTerrainNoiseWorldRepeat);
-            const float v=static_cast<float>(
-                (centerZ+coordinates[static_cast<std::size_t>(row)])/world::kTerrainNoiseWorldRepeat);
+
+            const double worldX=centerX+coordinates[static_cast<std::size_t>(column)];
+            const double worldZ=centerZ+coordinates[static_cast<std::size_t>(row)];
+            const double height=heights[static_cast<std::size_t>(row*stride+column)];
+            const world::BiomeId localBiome=
+                world::biomeAtWorldPosition(worldX,worldZ,worldSeed);
+            const auto& palette=world::biomeDefinition(localBiome).palette;
+
+            // Flat, exposed slopes read as rocky faces; gentler areas retain
+            // the local biome's ground colour. Per-vertex colours keep this
+            // inexpensive and naturally blend across the low-poly grid.
+            const double slopeMagnitude=std::sqrt(slopeX*slopeX+slopeZ*slopeZ);
+            const float exposedRock=static_cast<float>(
+                std::clamp((slopeMagnitude-0.24)*0.85,0.0,0.58));
+            const glm::vec3 color=glm::mix(
+                palette.nearTerrain,palette.farTerrain,exposedRock);
+
+            const float u=static_cast<float>(worldX/world::kTerrainNoiseWorldRepeat);
+            const float v=static_cast<float>(worldZ/world::kTerrainNoiseWorldRepeat);
             mesh_.vertices.push_back({
-                {static_cast<float>(centerX+coordinates[static_cast<std::size_t>(column)]),
-                 static_cast<float>(heights[static_cast<std::size_t>(row*stride+column)]),
-                 static_cast<float>(centerZ+coordinates[static_cast<std::size_t>(row)])},
-                normal,{u,v},baseColor
+                {static_cast<float>(worldX),static_cast<float>(height),static_cast<float>(worldZ)},
+                normal,{u,v},color
             });
         }
     }
