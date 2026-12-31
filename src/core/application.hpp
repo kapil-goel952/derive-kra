@@ -3,6 +3,7 @@
 #include "physics/car.hpp"
 #include "world/noise.hpp"
 #include "world/track_world.hpp"
+#include "world/tile_pool.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -41,6 +42,8 @@ private:
     std::optional<std::uint32_t> customSeed_;
     std::uint32_t activeSeed_{};
     world::TrackWorld track_;
+    world::TilePool collisionTiles_{18U};
+    std::vector<world::PropCollider> activeColliders_;
     physics::CarController car_;
     std::unique_ptr<render::Renderer> renderer_;
     std::filesystem::path progressPath_;
