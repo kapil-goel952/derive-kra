@@ -19,7 +19,7 @@ struct TrackTile {
     std::size_t chunkIndex{};
     std::uint32_t seed{};
     BiomeId biome{BiomeId::Desert};
-    double roadHalfWidth{7.6};
+    double roadHalfWidth{5.45};
     CpuMesh road;
     CpuMesh rails;
     CpuMesh props;
