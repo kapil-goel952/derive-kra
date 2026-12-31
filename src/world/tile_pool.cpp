@@ -175,7 +175,7 @@ void appendRock(CpuMesh& mesh,const glm::dvec3& center,double scale,double yaw,c
         case PropKind::ChevronLeft:
         case PropKind::ChevronRight:return {0.84F,0.15F,0.12F};
     }
-    return {0.5F};
+    return glm::vec3(0.5F);
 }
 
 void appendProps(TrackTile& tile,const TrackChunk& chunk) {
