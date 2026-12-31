@@ -10,7 +10,7 @@ namespace racing::physics {
 namespace {
 constexpr double kMaxSteeringAngle=0.46,kSteeringResponse=19,kSteeringReturn=9,kMaxYawRate=0.48;
 constexpr double kYawResponse=14,kReleaseYawResponse=18,kReverseAcceleration=16,kMaxReverseMph=24;
-constexpr double kMaxPhysicsStep=1.0/120.0,kCarBodyBottomOffset=0.325,kOrientationResponse=48;
+constexpr double kMaxPhysicsStep=1.0/120.0,kCarBodyBottomOffset=0.05,kOrientationResponse=48;
 constexpr double kRoadContactEpsilon=0.025,kGravity=22;
 constexpr int kMaxPhysicsSubsteps=8;
 
