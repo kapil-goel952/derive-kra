@@ -23,10 +23,12 @@ constexpr double kAmplitudeThreshold=0.8;
 }
 
 void TerrainBackdrop::update(double centerX,double centerZ,double groundY,double amplitude,
-                             world::BiomeId biome,const world::TrackWorld& track) {
+                             world::BiomeId biome,std::uint32_t worldSeed,
+                             const world::TrackWorld& track) {
     const bool rebuild=!initialized_||
         std::hypot(centerX-lastX_,centerZ-lastZ_)>=kRecenterDistance||
-        std::abs(amplitude-lastAmplitude_)>=kAmplitudeThreshold||biome!=lastBiome_;
+        std::abs(amplitude-lastAmplitude_)>=kAmplitudeThreshold||
+        biome!=lastBiome_||worldSeed!=lastSeed_;
     if(!rebuild)return;
 
     mesh_.clear();
@@ -43,7 +45,7 @@ void TerrainBackdrop::update(double centerX,double centerZ,double groundY,double
             world::TrackProjection projection{};
             const bool hasProjection=track.projectPosition(worldX,worldZ,projection);
             heights[static_cast<std::size_t>(row*stride+column)]=world::terrainSurfaceHeightAt(
-                worldX,worldZ,groundY,amplitude,hasProjection?&projection:nullptr,biome);
+                worldX,worldZ,groundY,amplitude,hasProjection?&projection:nullptr,biome,worldSeed);
         }
     }
 
@@ -86,7 +88,7 @@ void TerrainBackdrop::update(double centerX,double centerZ,double groundY,double
             });
         }
     }
-    lastX_=centerX;lastZ_=centerZ;lastAmplitude_=amplitude;lastBiome_=biome;
+    lastX_=centerX;lastZ_=centerZ;lastAmplitude_=amplitude;lastBiome_=biome;lastSeed_=worldSeed;
     initialized_=true;++revision_;
 }
 } // namespace racing::render
