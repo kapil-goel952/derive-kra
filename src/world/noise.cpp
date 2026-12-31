@@ -77,7 +77,7 @@ namespace {
 // A bounded heading profile prevents the road from curling back across its
 // own earlier path. Seeded turn events create long, near-switchback S-bends,
 // while the smooth noise layers add smaller natural direction changes.
-[[nodiscard]] double roadHeadingProfile(double distance, std::uint32_t seed) noexcept {
+[[nodiscard]] double rawRoadHeadingProfile(double distance, std::uint32_t seed) noexcept {
     double heading =
         sampleFractalNoise1D(distance * 0.00165, seed ^ 0x8da6b343U, 3) * 0.90 +
         sampleFractalNoise1D(distance * 0.00480, seed ^ 0xd8163841U, 2) * 0.50 +
@@ -106,12 +106,18 @@ namespace {
         heading += direction * angle * (enter - exit);
     }
 
-    // Keeping the heading relative to the initial route direction inside
-    // +/- 1.35 radians guarantees forward progress in world Z. This is a
-    // deliberate first-pass safety constraint until grade-separated U-turns
-    // and explicit road-clearance planning are implemented.
+    return heading;
+}
+
+// Heading must be relative to the actual start orientation. Centering before
+// applying the envelope guarantees heading(0) == 0 and keeps the generated
+// route inside the forward-progress corridor even when the initial noise
+// sample is not zero.
+[[nodiscard]] double roadHeadingProfile(double distance, std::uint32_t seed) noexcept {
     constexpr double kHeadingEnvelope = 1.35;
-    return kHeadingEnvelope * std::tanh(heading / kHeadingEnvelope);
+    const double initial = rawRoadHeadingProfile(0.0, seed);
+    const double relative = rawRoadHeadingProfile(distance, seed) - initial;
+    return kHeadingEnvelope * std::tanh(relative / kHeadingEnvelope);
 }
 } // namespace
 
