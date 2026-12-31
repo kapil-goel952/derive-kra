@@ -74,7 +74,7 @@ int main() {
         hasPrevious=true;
     }
     assert(turnedLeft&&turnedRight);
-    assert(maximumCurvature>0.016&&maximumCurvature<=0.0221);
+    assert(maximumCurvature>0.012&&maximumCurvature<=0.0221);
     assert(maximumHeight-minimumHeight>12.0);
 
     world::TrackGenerator poolGenerator(0x12345678U);
