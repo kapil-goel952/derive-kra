@@ -24,26 +24,12 @@ struct BiomePalette {
     glm::vec3 laneMarking{};
 };
 
-struct TrackPieceDefinition {
-    std::string id;
-    BiomeId biome{BiomeId::Desert};
-    double length{200.0};
-    int difficulty{1};
-    double weight{1.0};
-    double curve{};
-    double exitAngle{};
-    double sway{};
-    double roadHalfWidth{7.6};
-    SurfaceType surface{SurfaceType::Asphalt};
-};
-
+// Biomes are environmental classifications sampled from the seeded climate
+// field. They are not assigned through a hand-authored sequence of chunks.
 struct BiomeDefinition {
     BiomeId id{BiomeId::Desert};
     std::string name;
-    int regionMinPieces{8};
-    int regionMaxPieces{12};
     BiomePalette palette{};
-    std::vector<TrackPieceDefinition> pieces;
 };
 
 struct PathSample {
@@ -93,6 +79,7 @@ struct TrackChunk {
     double startDistance{};
     double endDistance{};
     std::uint32_t seed{};
+    std::uint32_t worldSeed{};
     std::vector<PathSample> points;
     std::vector<TrackSurfaceSegment> surfaceSegments;
 };
