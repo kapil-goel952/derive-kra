@@ -144,7 +144,8 @@ void appendRock(CpuMesh& mesh,const glm::dvec3& center,double scale,double yaw,c
         best=distanceSquared;
         found=true;
     }
-    return found;
+    const double blendRadius=chunk.roadHalfWidth+kShoulderClearance+kTerrainBlendWidth;
+    return found&&best<=blendRadius*blendRadius;
 }
 
 [[nodiscard]] double sampleTerrain(const TrackChunk& chunk,double x,double z,double fallback) {
