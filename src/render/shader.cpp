@@ -36,7 +36,15 @@ void ShaderProgram::load(const std::string& vertexPath,const std::string& fragme
     try{fragment=compile(GL_FRAGMENT_SHADER,readFile(fragmentPath));}
     catch(...){glDeleteShader(vertex);throw;}
     const GLuint program=glCreateProgram();
-    glAttachShader(program,vertex);glAttachShader(program,fragment);glLinkProgram(program);
+    glAttachShader(program,vertex);glAttachShader(program,fragment);
+    // GLSL 1.40 (OpenGL 3.1) does not support layout(location=...) on
+    // vertex inputs or fragment outputs. Bind the interface before linking.
+    glBindAttribLocation(program,0,"aPosition");
+    glBindAttribLocation(program,1,"aNormal");
+    glBindAttribLocation(program,2,"aUv");
+    glBindAttribLocation(program,3,"aColor");
+    glBindFragDataLocation(program,0,"FragColor");
+    glLinkProgram(program);
     glDeleteShader(vertex);glDeleteShader(fragment);
     GLint success=GL_FALSE;glGetProgramiv(program,GL_LINK_STATUS,&success);
     if(success!=GL_TRUE) {
