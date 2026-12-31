@@ -1,5 +1,6 @@
 #include "physics/car.hpp"
 #include "world/noise.hpp"
+#include "world/landforms.hpp"
 #include "world/terrain.hpp"
 #include "world/track_generator.hpp"
 #include "world/track_world.hpp"
@@ -151,6 +152,39 @@ int main() {
     assert(terrainMaximum-terrainMinimum>12.0);
     assert(terrainMaximum<world::kWorldTerrainAmplitude*1.5);
     assert(terrainMinimum>-world::kWorldTerrainAmplitude*1.5);
+
+
+    // The seeded geographic sampler must expose distinct large-scale
+    // formations and hydrology fields, not just a gently varying height.
+    int mountainRegions=0,plateaus=0,valleys=0,rivers=0,lakes=0;
+    double macroMinimum=1.0e9,macroMaximum=-1.0e9;
+    for(double z=-12000.0;z<=12000.0;z+=600.0) {
+        for(double x=-12000.0;x<=12000.0;x+=600.0) {
+            const auto sample=world::sampleLandformAt(
+                x,z,world::kWorldTerrainAmplitude,seed);
+            assert(std::isfinite(sample.height));
+            assert(std::isfinite(sample.waterSurfaceHeight));
+            assert(sample.mountainWeight>=0.0&&sample.mountainWeight<=1.0);
+            assert(sample.valleyWeight>=0.0&&sample.valleyWeight<=1.0);
+            assert(sample.plateauWeight>=0.0&&sample.plateauWeight<=1.0);
+            assert(sample.riverMask>=0.0&&sample.riverMask<=1.0);
+            assert(sample.lakeMask>=0.0&&sample.lakeMask<=1.0);
+            mountainRegions+=sample.mountainWeight>0.30?1:0;
+            plateaus+=sample.plateauWeight>0.58?1:0;
+            valleys+=sample.valleyWeight>0.48?1:0;
+            rivers+=sample.riverMask>0.45?1:0;
+            lakes+=sample.lakeMask>0.52?1:0;
+            macroMinimum=std::min(macroMinimum,sample.height);
+            macroMaximum=std::max(macroMaximum,sample.height);
+        }
+    }
+    assert(mountainRegions>0&&plateaus>0&&valleys>0);
+    assert(rivers>0&&lakes>0);
+    assert(macroMaximum-macroMinimum>70.0);
+    const auto featureA=world::sampleLandformAt(1234.5,-6789.0,48.0,seed);
+    const auto featureB=world::sampleLandformAt(1234.5,-6789.0,48.0,seed);
+    assert(std::abs(featureA.height-featureB.height)<1.0e-12);
+    assert(featureA.landform==featureB.landform);
 
     const auto biomeA=world::biomeAtWorldPosition(400,-700,seed);
     const auto biomeB=world::biomeAtWorldPosition(400,-700,seed);

@@ -1,4 +1,5 @@
 #include "world/noise.hpp"
+#include "world/landforms.hpp"
 
 #include <algorithm>
 #include <array>
@@ -225,99 +226,9 @@ double roadCurvatureAt(double distance, std::uint32_t seed) noexcept {
 }
 
 double terrainHeightAt(
-    double worldX, double worldZ, double amplitude, std::uint32_t seed
+    double worldX,double worldZ,double amplitude,std::uint32_t seed
 ) noexcept {
-    // Two scales of domain warping break up the repetitive look of plain fBm.
-    // The smaller warp adds local bends without introducing chunk seams because
-    // every field is sampled in absolute world coordinates.
-    const double macroWarpX = sampleFractalNoise2D(
-        worldX * 0.00058, worldZ * 0.00058, seed ^ 0x4f1bbcdcU, 2) * 88.0;
-    const double macroWarpZ = sampleFractalNoise2D(
-        worldX * 0.00058 + 19.7, worldZ * 0.00058 - 11.3,
-        seed ^ 0x7f4a7c15U, 2) * 88.0;
-    const double warpedX = worldX + macroWarpX;
-    const double warpedZ = worldZ + macroWarpZ;
-    const double detailWarpX = sampleFractalNoise2D(
-        warpedX * 0.0024, warpedZ * 0.0024, seed ^ 0x6a09e667U, 1) * 17.0;
-    const double detailWarpZ = sampleFractalNoise2D(
-        warpedX * 0.0024 - 7.1, warpedZ * 0.0024 + 13.9,
-        seed ^ 0xbb67ae85U, 1) * 17.0;
-    const double x = warpedX + detailWarpX;
-    const double z = warpedZ + detailWarpZ;
-
-    // Continuous climate weights let terrain character change gradually.
-    // Their thresholds intentionally correspond to the fields used by the
-    // biome classifier, but are blended instead of switching at hard borders.
-    const double temperature = sampleFractalNoise2D(
-        worldX * 0.00034, worldZ * 0.00034, seed ^ 0x2c9277b5U, 3);
-    const double moisture = sampleFractalNoise2D(
-        worldX * 0.00049, worldZ * 0.00049, seed ^ 0x68bc21ebU, 3);
-    const double landform = sampleFractalNoise2D(
-        worldX * 0.00105, worldZ * 0.00105, seed ^ 0x91e10da5U, 3);
-    const double mountainWeight = smoothstep(0.10, 0.58, landform);
-    const double snowTemperatureWeight = smoothstep(-0.30, 0.12, -temperature);
-    const double snowValleyWeight = smoothstep(0.56, 0.83, -landform) * 0.72;
-    const double snowWeight = std::max(snowTemperatureWeight, snowValleyWeight);
-    const double forestClimateWeight = smoothstep(-0.25, 0.30, moisture);
-    const double forestWeight =
-        forestClimateWeight * (1.0 - mountainWeight) * (1.0 - snowWeight);
-    const double desertWeight =
-        (1.0 - forestClimateWeight) * (1.0 - mountainWeight) * (1.0 - snowWeight);
-    const double totalWeight =
-        desertWeight + forestWeight + snowWeight + mountainWeight;
-
-    // Shared continental elevation keeps all biomes part of one coherent world.
-    const double continental = sampleFractalNoise2D(
-        x * 0.00046, z * 0.00046, seed ^ 0x243f6a88U, 4);
-    const double rolling = sampleFractalNoise2D(
-        x * 0.00172, z * 0.00172, seed ^ 0x85a308d3U, 3);
-    const double fine = sampleFractalNoise2D(
-        x * 0.0068, z * 0.0068, seed ^ 0x03707344U, 2);
-
-    // Desert: elongated, gently migrating dune fields rather than generic hills.
-    const double duneU = x * 0.00185 + z * 0.00038;
-    const double duneV = z * 0.00082 - x * 0.00017;
-    const double duneSource = sampleFractalNoise2D(
-        duneU, duneV, seed ^ 0x3c6ef372U, 3);
-    const double duneCrests = 1.0 - std::abs(duneSource);
-    const double desertShape =
-        continental * 0.31 + rolling * 0.10 +
-        duneSource * 0.18 + (duneCrests - 0.42) * 0.22 + fine * 0.018;
-
-    // Forest: rolling hills with a little extra medium-scale breakup.
-    const double forestBreakup = sampleFractalNoise2D(
-        x * 0.0041, z * 0.0041, seed ^ 0xa54ff53aU, 3);
-    const double forestShape =
-        continental * 0.43 + rolling * 0.27 + forestBreakup * 0.075 + fine * 0.030;
-
-    // Snow: broader, softer highlands with subdued small-scale roughness.
-    const double snowMounds = sampleFractalNoise2D(
-        x * 0.00122, z * 0.00122, seed ^ 0x510e527fU, 3);
-    const double snowRidges = 1.0 - std::abs(sampleGradientNoise2D(
-        x * 0.00172, z * 0.00172, seed ^ 0x9b05688cU));
-    const double snowShape =
-        continental * 0.42 + snowMounds * 0.20 +
-        (snowRidges - 0.36) * 0.075 + fine * 0.012;
-
-    // Mountain: layered ridge noise and an erosion-like mask form spines,
-    // saddles and valleys. Squaring the ridge signal narrows the high crests.
-    const double ridgeSource = sampleFractalNoise2D(
-        x * 0.00091, z * 0.00108, seed ^ 0x1f83d9abU, 4);
-    const double ridge = 1.0 - std::abs(ridgeSource);
-    const double secondaryRidge = 1.0 - std::abs(sampleFractalNoise2D(
-        x * 0.00215, z * 0.00215, seed ^ 0x5be0cd19U, 2));
-    const double erosion = sampleFractalNoise2D(
-        x * 0.0036, z * 0.0036, seed ^ 0xcbbb9d5dU, 2);
-    const double mountainShape =
-        continental * 0.29 + rolling * 0.085 +
-        (ridge * ridge - 0.20) * 0.43 +
-        (secondaryRidge - 0.38) * 0.13 + erosion * 0.045;
-
-    const double shape = totalWeight > 1.0e-9
-        ? (desertShape * desertWeight + forestShape * forestWeight +
-           snowShape * snowWeight + mountainShape * mountainWeight) / totalWeight
-        : forestShape;
-    return shape * amplitude;
+    return sampleLandformAt(worldX,worldZ,amplitude,seed).height;
 }
 
 } // namespace racing::world

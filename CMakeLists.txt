@@ -39,6 +39,7 @@ add_library(racing_core STATIC
     src/world/track_generator.cpp
     src/world/track_world.cpp
     src/world/noise.cpp
+    src/world/landforms.cpp
     src/world/terrain.cpp
     src/world/tile_pool.cpp
     src/physics/car.cpp)
