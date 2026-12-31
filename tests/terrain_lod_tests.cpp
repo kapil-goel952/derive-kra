@@ -53,7 +53,8 @@ int main() {
             const float distance = std::abs(vertex.position.x);
             if (distance <= 144.001F) nearAxisSamples.insert(quantizedX);
             else if (distance < 450.0F) midAxisSamples.insert(quantizedX);
-            else if (distance < 900.0F) farAxisSamples.insert(quantizedX);
+            else if (distance > 450.001F && distance < 900.0F)
+                farAxisSamples.insert(quantizedX);
         }
     }
 
