@@ -22,8 +22,9 @@ namespace {
 #else
     const std::string profile="gl/";
 #endif
-    const char* executableDirectory=SDL_GetBasePath();
+    char* executableDirectory=SDL_GetBasePath();
     const std::string base=executableDirectory!=nullptr?executableDirectory:"./";
+    if(executableDirectory!=nullptr)SDL_free(executableDirectory);
     return base+"shaders/"+profile+file;
 }
 
