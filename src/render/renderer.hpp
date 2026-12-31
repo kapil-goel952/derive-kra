@@ -56,6 +56,9 @@ private:
     GpuMesh terrainGpu_;
     GpuMesh carGpu_;
     GpuMesh offRoadParticlesGpu_;
+    std::vector<world::SurfaceVertex> offRoadParticleVertices_;
+    std::vector<std::uint32_t> offRoadParticleIndices_;
+    bool offRoadParticlesUploaded_{};
     GpuMesh hudGpu_;
     std::vector<world::SurfaceVertex> hudVertices_;
     std::size_t hudTextVertexStart_{};
