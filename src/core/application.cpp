@@ -33,6 +33,8 @@ constexpr double kFixedStep=1.0/120.0;
 }
 }
 
+Application::Application()=default;
+
 Application::~Application() {
     renderer_.reset();
     if(glContext_!=nullptr)SDL_GL_DestroyContext(glContext_);
