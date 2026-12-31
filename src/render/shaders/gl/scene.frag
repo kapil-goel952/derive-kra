@@ -11,12 +11,13 @@ void main() {
         FragColor=vec4(vColor,1.0);
         return;
     }
+    // Keep the minimum-tier fragment path deliberately inexpensive:
+    // one tiled texture fetch and smoothstep lane masks (no exp/pow).
     float grain=texture(uNoiseTexture,vUv).r;
-    float broad=texture(uNoiseTexture,vUv*0.19).r;
-    float detail=0.91+grain*0.13+broad*0.06;
+    float detail=0.94+grain*0.10;
     if(uSurfaceKind==1) {
-        float leftLane=exp(-pow((vUv.x-0.29)/0.042,2.0));
-        float rightLane=exp(-pow((vUv.x-0.71)/0.042,2.0));
+        float leftLane=1.0-smoothstep(0.034,0.055,abs(vUv.x-0.29));
+        float rightLane=1.0-smoothstep(0.034,0.055,abs(vUv.x-0.71));
         detail*=1.0-0.12*max(leftLane,rightLane);
     }
     vec3 normal=normalize(vNormal);
