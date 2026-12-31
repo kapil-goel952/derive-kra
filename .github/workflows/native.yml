@@ -7,6 +7,8 @@ on:
   pull_request:
     branches:
       - main
+      - native/cpp20-racing
+      - feat/environment-physics-and-offroad-vfx
   workflow_dispatch:
 
 permissions:
