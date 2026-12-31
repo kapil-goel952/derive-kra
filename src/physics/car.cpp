@@ -83,8 +83,10 @@ BoundaryResult evaluateRoadBoundary(
         result.roadCondition=extent>1.0?BoundaryResult::RoadCondition::Outside:BoundaryResult::RoadCondition::Shoulder;
         car.offRoadTime+=dt;
         const double deceleration=dt*(result.roadCondition==BoundaryResult::RoadCondition::Outside?34.0:17.0);
-        car.speedMph=car.speedMph>=0.0?std::max(25.0,car.speedMph-deceleration):
-            std::min(-8.0,car.speedMph+deceleration);
+        // Off-road drag must move speed toward zero, never impose a minimum
+        // speed (which previously accelerated slow/stationary cars off-road).
+        if(car.speedMph>0.0) car.speedMph=std::max(0.0,car.speedMph-deceleration);
+        else if(car.speedMph<0.0) car.speedMph=std::min(0.0,car.speedMph+deceleration);
     } else {
         car.offRoadTime=std::max(0.0,car.offRoadTime-dt*2.8);
     }
