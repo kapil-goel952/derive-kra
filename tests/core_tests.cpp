@@ -28,7 +28,7 @@ int main() {
     bool hasPrevious=false;
     glm::dvec3 previousEnd{};
     double previousHeading=0.0;
-    for(int index=0;index<120;++index) {
+    for(int index=0;index<300;++index) {
         const auto a=first.generateNextChunk();
         const auto b=second.generateNextChunk();
         assert(a.definitionId=="continuous-noise-road");
