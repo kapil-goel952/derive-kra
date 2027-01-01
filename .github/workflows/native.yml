@@ -17,6 +17,7 @@ on:
       - feat/plateaus-and-mesas
       - feat/cliffs-and-canyons
       - feat/watersheds-and-river-networks
+      - feat/connected-river-networks
   workflow_dispatch:
 
 permissions:
