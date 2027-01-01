@@ -189,9 +189,10 @@ ConnectedRiverSample sampleConnectedRiverNetwork(
                 }
             }
             if(higherNeighbours>=5&&
-               spillElevation>start.elevation+0.012) {
+               spillElevation>start.elevation+0.025) {
                 const auto basinHash=cellHash(
                     start.x,start.z,seed^0xb492b66fU);
+                if(unitHash(basinHash^0x6c44198cU)>0.18)continue;
                 const double radius=220.0+
                     unitHash(basinHash^0x2f6e2b1U)*80.0;
                 const double centreDistance=std::hypot(
@@ -220,8 +221,8 @@ ConnectedRiverSample sampleConnectedRiverNetwork(
                             0.82,1.30,normalizedRadius);
                         const double lakeMask=lakeClimate*
                             (1.0-smoothstep(0.72,0.98,normalizedRadius));
-                        const double depth=std::clamp(
-                            spillElevation-start.elevation,0.025,0.085);
+                        const double depth=std::min(
+                            spillElevation-start.elevation,0.085);
                         if(lakeMask>result.lakeMask) {
                             result.basinWeight=basinWeight;
                             result.lakeMask=lakeMask;
