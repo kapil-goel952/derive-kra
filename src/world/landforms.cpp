@@ -226,7 +226,7 @@ LandformSample sampleLandformAt(
         (0.08+ridgeNetwork.foothills*0.46+
          spineProfile*(1.38+ridgeDetail*0.34))*
         (0.88+uplandWeight*0.24)*
-        (1.0-mountainPassWeight*0.56);
+        (1.0-mountainPassWeight*0.36);
 
     // Flat-topped highlands with a relatively narrow erosion boundary read as
     // plateaus and mesas. They are suppressed where major mountain belts form.
@@ -283,8 +283,8 @@ LandformSample sampleLandformAt(
 
     const double valleyCarve=
         valleyWeight*(0.20+foothillWeight*0.30+uplandWeight*0.06)+
-        valleyCorridorWeight*(0.10+mountainRegion*0.14)+
-        mountainPassWeight*(0.42+ridgeWeight*0.24);
+        valleyCorridorWeight*(0.06+mountainRegion*0.08)+
+        mountainPassWeight*(0.18+ridgeWeight*0.12);
     const double riverCarve=riverMask*0.16;
     const double lakeCarve=lakeMask*0.24;
     const double baseHeight=baseShape*amplitude;
