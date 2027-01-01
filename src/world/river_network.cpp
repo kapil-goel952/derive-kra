@@ -145,7 +145,7 @@ ConnectedRiverSample sampleConnectedRiverNetwork(
                 nearestDistance=distance;
                 nearestAccumulation=static_cast<double>(incoming);
             }
-            if(incoming==0) {
+            if(incoming==0&&dx==0&&dz==0) {
                 const double sourceDistance=std::hypot(
                     x-start.worldX,z-start.worldZ);
                 result.sourceWeight=std::max(result.sourceWeight,
