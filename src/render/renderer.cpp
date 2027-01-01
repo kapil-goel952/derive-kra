@@ -381,6 +381,12 @@ void Renderer::draw(world::TrackWorld& track,const physics::CarController& car,
         horizonGpu_.upload(
             terrainBackdrop_.horizonMesh().vertices, terrainBackdrop_.horizonMesh().indices);
         waterGpu_.upload(terrainBackdrop_.waterMesh().vertices,terrainBackdrop_.waterMesh().indices);
+        riverbanksGpu_.upload(
+            terrainBackdrop_.bankMesh().vertices,terrainBackdrop_.bankMesh().indices);
+        rapidsGpu_.upload(
+            terrainBackdrop_.rapidsMesh().vertices,terrainBackdrop_.rapidsMesh().indices);
+        waterfallsGpu_.upload(
+            terrainBackdrop_.waterfallsMesh().vertices,terrainBackdrop_.waterfallsMesh().indices);
         terrainRevision_=terrainBackdrop_.revision();
     }
 
@@ -411,7 +417,12 @@ void Renderer::draw(world::TrackWorld& track,const physics::CarController& car,
     glUniformMatrix4fv(viewProjectionLocation_,1,GL_FALSE,&viewProjection[0][0]);
     drawMesh(terrainGpu_,glm::mat4(1.0F),0);
     drawMesh(horizonGpu_,glm::mat4(1.0F),6);
+    // Banks sit on the terrain edge, water fills their clipped shoreline,
+    // then flow effects overlay only steep river sections.
+    drawMesh(riverbanksGpu_,glm::mat4(1.0F),0);
     drawMesh(waterGpu_,glm::mat4(1.0F),5);
+    drawMesh(waterfallsGpu_,glm::mat4(1.0F),5);
+    drawMesh(rapidsGpu_,glm::mat4(1.0F),5);
     for(const auto& [chunkIndex,tile]:activeTiles_) {
         (void)chunkIndex;
         drawMesh(tile->road,glm::mat4(1.0F),1);
