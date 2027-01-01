@@ -356,6 +356,12 @@ LandformSample sampleLandformAt(
         worldX*0.00049,worldZ*0.00049,seed^0x68bc21ebU,3);
     const double riverClimate=smoothstep(-0.48,0.24,moisture);
 
+    const LakeBasinSample lakeBasin=
+        sampleLakeBasinAt(worldX,worldZ,seed);
+    const double lakeBasinWeight=lakeBasin.basinWeight;
+    const double lakeMask=lakeBasin.lakeMask;
+    const double lakeOutletWeight=lakeBasin.outletWeight*riverClimate;
+
     // The river graph is a seeded directed drainage network. Each node flows
     // to its lowest neighbouring terrain-potential node; tributaries therefore
     // share exact endpoints and every path progresses toward a local outlet.
@@ -394,11 +400,6 @@ LandformSample sampleLandformAt(
         (1.0-smoothstep(0.135,0.205,std::abs(canyonNoise)))*
         (0.35+uplandWeight*0.30+mountainRegion*0.35),0.0,1.0);
 
-    const LakeBasinSample lakeBasin=
-        sampleLakeBasinAt(worldX,worldZ,seed);
-    const double lakeBasinWeight=lakeBasin.basinWeight;
-    const double lakeMask=lakeBasin.lakeMask;
-    const double lakeOutletWeight=lakeBasin.outletWeight*riverClimate;
 
     const double duneU=x*0.00155+z*0.00034;
     const double duneV=z*0.00072-x*0.00016;
