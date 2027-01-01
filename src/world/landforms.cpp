@@ -356,31 +356,25 @@ LandformSample sampleLandformAt(
         worldX*0.00049,worldZ*0.00049,seed^0x68bc21ebU,3);
     const double riverClimate=smoothstep(-0.48,0.24,moisture);
 
-    const LakeBasinSample lakeBasin=
-        sampleLakeBasinAt(worldX,worldZ,seed);
-    const double lakeBasinWeight=lakeBasin.basinWeight;
-    const double lakeMask=lakeBasin.lakeMask;
-    const double lakeOutletWeight=lakeBasin.outletWeight*riverClimate;
-
-    // The river graph is a seeded directed drainage network. Each node flows
-    // to its lowest neighbouring terrain-potential node; tributaries therefore
-    // share exact endpoints and every path progresses toward a local outlet.
-    // The graph is evaluated in absolute coordinates, so streamed terrain
-    // patches reproduce the same channels without storing a world-sized map.
+    // River channels, basin candidates and lake outlets share one cached
+    // local drainage graph. A basin outlet is the same downstream edge used
+    // by the river mesh, so no separate spline or world-sized map is needed.
     const ConnectedRiverSample riverNetwork=
         sampleConnectedRiverNetwork(worldX,worldZ,seed);
+    const double lakeBasinWeight=riverNetwork.basinWeight;
+    const double lakeMask=riverNetwork.lakeMask;
+    const double lakeOutletWeight=riverNetwork.lakeOutletWeight*riverClimate;
     const double watershedWeight=std::clamp(
         std::max(riverNetwork.watershedWeight,lakeBasinWeight*0.60)*
             (0.45+riverClimate*0.55),0.0,1.0);
     const double riverMask=std::clamp(
-        std::max(riverNetwork.channelWeight,lakeBasin.outletWeight)*
-            riverClimate,0.0,1.0);
+        riverNetwork.channelWeight*riverClimate,0.0,1.0);
     const double riverBankWeight=std::clamp(
-        std::max(riverNetwork.bankWeight,lakeBasin.bankWeight)*
+        std::max(riverNetwork.bankWeight,riverNetwork.lakeBankWeight)*
             riverClimate,0.0,1.0);
     const double riverSourceWeight=riverNetwork.sourceWeight*riverClimate;
     const double riverOutletWeight=std::max(
-        riverNetwork.outletWeight,lakeBasin.outletWeight)*riverClimate;
+        riverNetwork.outletWeight,riverNetwork.lakeOutletWeight)*riverClimate;
 
     // Lakes occupy broad lowland basins. Their water surface is derived from
     // the final carved terrain height below, so the water cannot be buried by
@@ -444,23 +438,25 @@ LandformSample sampleLandformAt(
     // A filled basin has one stable spill elevation across its water surface.
     // Carve a shallow bowl beneath that plane, then retain a subtle outer rim
     // so the shoreline reads as a contained landform rather than a noise mask.
-    const double lakeFloorTarget=lakeBasin.fillLevel-
-        lakeBasin.depth*lakeBasin.floorProfile;
+    const double lakeFloorTarget=riverNetwork.lakeFillLevel-
+        riverNetwork.lakeDepth*riverNetwork.lakeFloorProfile;
     const double lakeFloor=std::min(preLakeShape,lakeFloorTarget);
     const double basinShape=preLakeShape+
         (lakeFloor-preLakeShape)*lakeBasinWeight+
-        lakeBasin.rimWeight*0.018;
+        riverNetwork.lakeRimWeight*0.018;
     const double height=basinShape*amplitude;
 
-    // Lake interiors stay level at the basin's fill elevation. Along the
-    // outlet polyline the surface gradually drops into the downstream river.
-    const double riverWaterSurface=height+
-        amplitude*std::max(riverMask*0.035,0.0);
-    const double lakeFillHeight=lakeBasin.fillLevel*amplitude;
+    // Lake interiors use a single basin fill elevation. The outlet edge starts
+    // at that same level and gradually descends into its connected river.
+    const double riverWaterSurface=height+amplitude*riverMask*0.035;
+    const double lakeFillHeight=riverNetwork.lakeFillLevel*amplitude;
+    const double outletFillHeight=
+        riverNetwork.lakeOutletFillLevel*amplitude;
     double waterSurface=lakeMask>0.01?lakeFillHeight:riverWaterSurface;
     if(lakeOutletWeight>0.01) {
         waterSurface=std::lerp(
-            lakeFillHeight,riverWaterSurface,lakeBasin.outletProgress);
+            outletFillHeight,riverWaterSurface,
+            riverNetwork.lakeOutletProgress);
     }
 
     LandformKind kind=LandformKind::Plains;
