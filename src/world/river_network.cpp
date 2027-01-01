@@ -220,9 +220,9 @@ ConnectedRiverSample sampleConnectedRiverNetwork(
                             0.82,1.30,normalizedRadius);
                         const double lakeMask=lakeClimate*
                             (1.0-smoothstep(0.72,0.98,normalizedRadius));
+                        const double depth=std::clamp(
+                            spillElevation-start.elevation,0.025,0.085);
                         if(lakeMask>result.lakeMask) {
-                            const double depth=std::clamp(
-                                spillElevation-start.elevation,0.025,0.085);
                             result.basinWeight=basinWeight;
                             result.lakeMask=lakeMask;
                             result.lakeRimWeight=
@@ -238,6 +238,7 @@ ConnectedRiverSample sampleConnectedRiverNetwork(
                         if(outletWeight>result.lakeOutletWeight) {
                             result.lakeOutletWeight=outletWeight;
                             result.lakeOutletProgress=outletProjection.amount;
+                            result.lakeOutletFillLevel=start.elevation+depth;
                             result.lakeBankWeight=
                                 smoothstep(42.0,95.0,outletProjection.distance)*
                                 (1.0-smoothstep(170.0,290.0,
