@@ -300,7 +300,9 @@ int main() {
                 const auto shoulder=world::sampleLandformAt(
                     x+offset.x,z+offset.y,world::kWorldTerrainAmplitude,seed);
                 if(shoulder.valleyCorridorWeight<
-                   centre.valleyCorridorWeight-0.24) {
+                       centre.valleyCorridorWeight-0.24 &&
+                   shoulder.height>centre.height+
+                       world::kWorldTerrainAmplitude*0.04) {
                     foundValleyCrossSection=true;
                     break;
                 }
