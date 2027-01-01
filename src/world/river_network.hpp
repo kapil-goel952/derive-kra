@@ -18,6 +18,7 @@ struct ConnectedRiverSample {
     double lakeFloorProfile{};
     double lakeOutletWeight{};
     double lakeOutletProgress{};
+    double lakeOutletFillLevel{};
     double lakeBankWeight{};
     double lakeOutletElevation{};
 };
