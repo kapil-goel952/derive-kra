@@ -47,6 +47,9 @@ struct LandformSample {
     // Incised canyon floor and steep paired cliff-wall masks.
     double canyonWeight{};
     double cliffWeight{};
+    // Connected drainage basin influence and the softer river-bank shoulder.
+    double watershedWeight{};
+    double riverBankWeight{};
     double riverMask{};
     double lakeMask{};
     BiomeId biome{BiomeId::Desert};
