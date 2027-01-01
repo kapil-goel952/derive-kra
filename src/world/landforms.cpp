@@ -71,6 +71,80 @@ struct RidgeSite {
     return deltaX*deltaX+deltaZ*deltaZ;
 }
 
+struct MesaFeatureSample {
+    double cap{};
+    double rim{};
+    double bench{};
+    double apron{};
+    double topHeight{0.9};
+};
+
+// Compact deterministic mesa/butte features. A jittered lattice supplies
+// isolated caprock sites; an inexpensive warped elliptical distance field
+// gives each site a broad, nearly level top, a sharp escarpment, and a lower
+// outer apron. The field is evaluated from absolute coordinates, so streamed
+// terrain tiles always agree without storing feature instances.
+[[nodiscard]] MesaFeatureSample sampleMesaFeatures(
+    double worldX,double worldZ,std::uint32_t seed
+) noexcept {
+    constexpr double kCellSpacing=9800.0;
+    constexpr double kNodeJitter=0.27;
+    const double warpedX=worldX+
+        sampleFractalNoise2D(
+            worldX*0.00012,worldZ*0.00012,seed^0x428a2f98U,2)*185.0;
+    const double warpedZ=worldZ+
+        sampleFractalNoise2D(
+            worldX*0.00012+17.1,worldZ*0.00012-29.4,
+            seed^0x71374491U,2)*185.0;
+    const double edgeWarp=sampleFractalNoise2D(
+        warpedX*0.00067,warpedZ*0.00067,seed^0xb5c0fbcfU,2)*0.075;
+    const auto baseX=static_cast<std::int64_t>(std::floor(warpedX/kCellSpacing));
+    const auto baseZ=static_cast<std::int64_t>(std::floor(warpedZ/kCellSpacing));
+
+    MesaFeatureSample result{};
+    double strongestCap=-1.0;
+    for(int dz=-1;dz<=1;++dz) {
+        for(int dx=-1;dx<=1;++dx) {
+            const auto cellX=baseX+dx;
+            const auto cellZ=baseZ+dz;
+            const auto hash=ridgeCellHash(cellX,cellZ,seed^0x3956c25bU);
+            const double offsetX=
+                (unitHash(hash^0x59f111f1U)*2.0-1.0)*kNodeJitter;
+            const double offsetZ=
+                (unitHash(hash^0x923f82a4U)*2.0-1.0)*kNodeJitter;
+            const double centerX=
+                (static_cast<double>(cellX)+0.5+offsetX)*kCellSpacing;
+            const double centerZ=
+                (static_cast<double>(cellZ)+0.5+offsetZ)*kCellSpacing;
+            const double radiusX=2350.0+unitHash(hash^0xab1c5ed5U)*1250.0;
+            const double radiusZ=radiusX*
+                (0.72+unitHash(hash^0xd807aa98U)*0.46);
+            const double deltaX=(warpedX-centerX)/radiusX;
+            const double deltaZ=(warpedZ-centerZ)/radiusZ;
+            const double distance=std::sqrt(deltaX*deltaX+deltaZ*deltaZ)*
+                (1.0+edgeWarp);
+
+            const double cap=1.0-smoothstep(0.68,0.80,distance);
+            const double rim=smoothstep(0.70,0.77,distance)*
+                (1.0-smoothstep(0.82,0.91,distance));
+            const double bench=smoothstep(0.82,0.88,distance)*
+                (1.0-smoothstep(0.93,1.02,distance));
+            const double apron=1.0-smoothstep(0.90,1.28,distance);
+
+            result.rim=std::max(result.rim,rim);
+            result.bench=std::max(result.bench,bench);
+            result.apron=std::max(result.apron,apron);
+            if(cap>strongestCap) {
+                strongestCap=cap;
+                result.cap=cap;
+                result.topHeight=0.84+
+                    unitHash(hash^0x243185beU)*0.18;
+            }
+        }
+    }
+    return result;
+}
+
 // A seeded jittered Voronoi skeleton creates connected, branching ridge lines.
 // The d2-d1 distance field is zero on cell boundaries and grows away from the
 // crest network. Low-frequency domain warping bends the network into organic
@@ -228,14 +302,39 @@ LandformSample sampleLandformAt(
         (0.88+uplandWeight*0.24)*
         (1.0-mountainPassWeight*0.36);
 
-    // Flat-topped highlands with a relatively narrow erosion boundary read as
-    // plateaus and mesas. They are suppressed where major mountain belts form.
+    // Broad plateaus are formed from a thresholded low-frequency field.
+    // A small higher-frequency warp roughens the escarpment outline while a
+    // saturated interior mask suppresses ordinary hill detail on the cap.
     const double plateauNoise=sampleFractalNoise2D(
         x*0.00019,z*0.00019,seed^0x510e527fU,3);
-    const double plateauWeight=smoothstep(0.25,0.43,plateauNoise)*
-        (1.0-mountainRegion*0.78);
-    const double plateauTop=0.86+regionalElevation*0.13+
-        continental*0.045+localHills*0.025;
+    const double plateauEdgeNoise=sampleFractalNoise2D(
+        x*0.00062,z*0.00062,seed^0x1f83d9abU,2);
+    const double plateauField=plateauNoise+plateauEdgeNoise*0.085;
+    const double plateauAvailability=1.0-mountainRegion*0.84;
+    const double plateauWeight=std::clamp(
+        smoothstep(0.29,0.43,plateauField)*plateauAvailability,0.0,1.0);
+    const double plateauRimWeight=std::clamp(
+        smoothstep(0.20,0.28,plateauField)*
+        (1.0-smoothstep(0.40,0.48,plateauField))*
+        plateauAvailability,0.0,1.0);
+    const double plateauBenchWeight=std::clamp(
+        smoothstep(0.14,0.21,plateauField)*
+        (1.0-smoothstep(0.25,0.33,plateauField))*
+        plateauAvailability,0.0,1.0);
+    const double plateauLevel=0.82+regionalElevation*0.11+
+        continental*0.035;
+
+    // Isolated seeded caps create mesas and narrower buttes away from the
+    // connected mountain belts. Their rim and bench masks remain separate so
+    // later material/prop passes can distinguish caprock from talus slopes.
+    const MesaFeatureSample mesaFeatures=sampleMesaFeatures(x,z,seed);
+    const double mesaAvailability=1.0-mountainRegion*0.90;
+    const double mesaWeight=std::clamp(
+        mesaFeatures.cap*mesaAvailability,0.0,1.0);
+    const double mesaRimWeight=std::clamp(
+        mesaFeatures.rim*mesaAvailability,0.0,1.0);
+    const double mesaBenchWeight=std::clamp(
+        mesaFeatures.bench*mesaAvailability,0.0,1.0);
 
     // A broad warped drainage field creates winding valley corridors. The
     // narrower channel mask is re-used by the hydrology pass for river meshes.
@@ -275,11 +374,25 @@ LandformSample sampleLandformAt(
         duneU,duneV,seed^0x3c6ef372U,3);
     const double duneShape=duneNoise*0.34+(1.0-std::abs(duneNoise))*0.25;
 
-    const double baseShape=
+    const double naturalBaseShape=
         regionalElevation*0.92+continental*0.52+broadHills*0.34+
         localHills*0.14+fine*0.03+
-        mountainMass+plateauWeight*plateauTop+
+        mountainMass+
         (biome==BiomeId::Desert?duneShape*0.70:0.0);
+    // Blend broad plateau interiors toward a gently varying caprock level.
+    // The narrow rim and lower bench bands produce stepped escarpments
+    // without a discontinuous height jump or a per-frame erosion simulation.
+    const double plateauShape=
+        naturalBaseShape+
+        (plateauLevel-naturalBaseShape)*(plateauWeight*0.84)+
+        plateauRimWeight*0.035+plateauBenchWeight*0.045;
+    // Mesa caps use a site-specific elevation and a sharper blend than broad
+    // tablelands. A small apron/bench remains at the foot of each escarpment.
+    const double baseShape=
+        plateauShape+
+        (mesaFeatures.topHeight-plateauShape)*(mesaWeight*0.90)+
+        mesaRimWeight*0.018+mesaBenchWeight*0.060+
+        mesaFeatures.apron*mesaAvailability*0.035;
 
     const double valleyCarve=
         valleyWeight*(0.20+foothillWeight*0.30+uplandWeight*0.06)+
@@ -298,6 +411,7 @@ LandformSample sampleLandformAt(
     else if(valleyCorridorWeight>0.42||valleyWeight>0.55)
         kind=LandformKind::Valley;
     else if(mountainWeight>0.30)kind=LandformKind::MountainRange;
+    else if(mesaWeight>0.58)kind=LandformKind::Mesa;
     else if(plateauWeight>0.58)kind=LandformKind::Plateau;
     else if(biome==BiomeId::Desert)kind=LandformKind::Dunes;
     else if(std::abs(broadHills)>0.18||std::abs(localHills)>0.20)
@@ -306,7 +420,9 @@ LandformSample sampleLandformAt(
     return {
         height,regionalElevation,uplandWeight,lowlandWeight,waterSurface,
         mountainWeight,ridgeWeight,foothillWeight,valleyCorridorWeight,
-        mountainPassWeight,valleyWeight,plateauWeight,riverMask,lakeMask,biome,kind
+        mountainPassWeight,valleyWeight,plateauWeight,plateauRimWeight,
+        mesaWeight,mesaRimWeight,mesaBenchWeight,
+        riverMask,lakeMask,biome,kind
     };
 }
 
