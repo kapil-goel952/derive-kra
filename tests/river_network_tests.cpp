@@ -16,17 +16,18 @@ int main() {
     // Search a broad deterministic window rather than relying on one hand-
     // picked coordinate. The network should contain sources, connected channel
     // segments and terminal sinks/outlets for this seed.
-    for(double z=-12000.0;z<=12000.0;z+=420.0) {
-        for(double x=-12000.0;x<=12000.0;x+=420.0) {
+    for(double z=-12000.0;z<=12000.0;z+=90.0) {
+        for(double x=-12000.0;x<=12000.0;x+=90.0) {
             const auto sample= racing::world::sampleConnectedRiverNetwork(x,z,seed);
             assert(sample.channelWeight>=0.0&&sample.channelWeight<=1.0);
             assert(sample.watershedWeight>=0.0&&sample.watershedWeight<=1.0);
             assert(sample.bankWeight>=0.0&&sample.bankWeight<=1.0);
             assert(sample.sourceWeight>=0.0&&sample.sourceWeight<=1.0);
             assert(sample.outletWeight>=0.0&&sample.outletWeight<=1.0);
+            assert(sample.lakeOutletWeight>=0.0&&sample.lakeOutletWeight<=1.0);
             foundChannel=foundChannel||sample.channelWeight>0.35;
             foundSource=foundSource||sample.sourceWeight>0.45;
-            foundOutlet=foundOutlet||sample.outletWeight>0.45;
+            foundOutlet=foundOutlet||sample.outletWeight>0.45||sample.lakeOutletWeight>0.45;
             maximumChannel=std::max(maximumChannel,sample.channelWeight);
         }
     }
