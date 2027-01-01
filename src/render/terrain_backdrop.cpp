@@ -17,8 +17,12 @@ constexpr int kNearGridSegments = 64;
 constexpr double kNearRadius = 144.0;
 constexpr double kMidRadius = 450.0;
 constexpr double kFarRadius = 900.0;
+constexpr double kHorizonRadius = 4200.0;
+constexpr double kAtmosphereStart = 2350.0;
+constexpr double kAtmosphereEnd = 4200.0;
 constexpr int kMidRingRadialSegments = 18;
 constexpr int kFarRingRadialSegments = 16;
+constexpr int kHorizonRingRadialSegments = 12;
 constexpr double kRecenterDistance = 44.0;
 constexpr double kAmplitudeThreshold = 0.8;
 
@@ -33,6 +37,8 @@ struct TerrainVertexSample {
     world::SurfaceVertex terrain{};
     WaterClipVertex water{};
     world::BiomeId biome{world::BiomeId::Desert};
+    float atmosphereFade{};
+    glm::vec3 atmosphereColor{};
 };
 
 [[nodiscard]] bool waterVertexLess(
@@ -66,6 +72,11 @@ struct TerrainVertexSample {
 
 [[nodiscard]] double normalizedGridCoordinate(int index, int segments) noexcept {
     return (static_cast<double>(index) / static_cast<double>(segments)) * 2.0 - 1.0;
+}
+
+[[nodiscard]] double smoothStep(double edge0, double edge1, double value) noexcept {
+    const double t = std::clamp((value - edge0) / (edge1 - edge0), 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
 }
 
 void appendWaterTriangle(
@@ -117,11 +128,17 @@ void appendWaterTriangle(
 
 [[nodiscard]] TerrainVertexSample sampleTerrainVertex(
     double worldX, double worldZ, double amplitude, std::uint32_t worldSeed,
-    const world::TrackWorld& track
+    const world::TrackWorld& track, double centerX, double centerZ,
+    world::BiomeId atmosphereBiome
 ) {
     world::TrackProjection projection{};
     const bool hasProjection = track.projectPosition(worldX, worldZ, projection);
     const auto landform = world::sampleLandformAt(worldX, worldZ, amplitude, worldSeed);
+    const double distanceFromCenter = std::hypot(worldX - centerX, worldZ - centerZ);
+    const float atmosphereFade = static_cast<float>(
+        smoothStep(kAtmosphereStart, kAtmosphereEnd, distanceFromCenter));
+    const glm::vec3 atmosphereColor =
+        world::biomeDefinition(atmosphereBiome).palette.skyBottom;
     const double height = world::terrainSurfaceHeightAt(
         landform, hasProjection ? &projection : nullptr);
 
@@ -151,7 +168,9 @@ void appendWaterTriangle(
             waterColor(landform.biome),
             waterMask
         },
-        landform.biome
+        landform.biome,
+        atmosphereFade,
+        atmosphereColor
     };
 }
 
@@ -182,7 +201,11 @@ void appendTerrainTriangle(
         auto vertex = sample.terrain;
         vertex.normal = faceNormal;
         const auto& palette = world::biomeDefinition(sample.biome).palette;
-        vertex.color = glm::mix(palette.nearTerrain, palette.farTerrain, exposedRock);
+        const glm::vec3 surfaceColor = glm::mix(
+            palette.nearTerrain, palette.farTerrain, exposedRock);
+        // Bake biome-coloured atmospheric fade into the distant vertices.
+        // This remains compatible with the desktop OpenGL 3.1 renderer.
+        vertex.color = glm::mix(surfaceColor, sample.atmosphereColor, sample.atmosphereFade);
         mesh.vertices.push_back(vertex);
     }
     mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U});
@@ -192,7 +215,8 @@ template <typename CoordinateAt>
 void appendTerrainGrid(
     world::CpuMesh& terrainMesh, world::CpuMesh& waterMesh,
     int columnSegments, int rowSegments, CoordinateAt coordinateAt,
-    double amplitude, std::uint32_t worldSeed, const world::TrackWorld& track
+    double amplitude, std::uint32_t worldSeed, const world::TrackWorld& track,
+    double centerX, double centerZ, world::BiomeId atmosphereBiome, bool generateWater
 ) {
     const int stride = columnSegments + 1;
     std::vector<TerrainVertexSample> vertices(
@@ -201,7 +225,9 @@ void appendTerrainGrid(
         for (int column = 0; column <= columnSegments; ++column) {
             const glm::dvec2 coordinate = coordinateAt(column, row);
             vertices[static_cast<std::size_t>(row * stride + column)] =
-                sampleTerrainVertex(coordinate.x, coordinate.y, amplitude, worldSeed, track);
+                sampleTerrainVertex(
+                    coordinate.x, coordinate.y, amplitude, worldSeed, track,
+                    centerX, centerZ, atmosphereBiome);
         }
     }
 
@@ -218,9 +244,11 @@ void appendTerrainGrid(
                     vertices[indices[0]], vertices[indices[1]], vertices[indices[2]]
                 }};
                 appendTerrainTriangle(terrainMesh, face);
-                appendWaterTriangle(waterMesh, {{
-                    face[0].water, face[1].water, face[2].water
-                }});
+                if (generateWater) {
+                    appendWaterTriangle(waterMesh, {{
+                        face[0].water, face[1].water, face[2].water
+                    }});
+                }
             }
         }
     }
@@ -232,7 +260,8 @@ void appendSquareRing(
     int tangentialSegments, int radialSegments,
     double centerX, double centerZ, double innerRadius, double outerRadius,
     CoordinateAt sideCoordinate,
-    double amplitude, std::uint32_t worldSeed, const world::TrackWorld& track
+    double amplitude, std::uint32_t worldSeed, const world::TrackWorld& track,
+    world::BiomeId atmosphereBiome, bool generateWater = true
 ) {
     // Four non-overlapping side strips form a square ring. Each inner edge has
     // exactly the same samples as the preceding ring's outer edge, avoiding
@@ -247,7 +276,7 @@ void appendSquareRing(
         };
         appendTerrainGrid(
             terrainMesh, waterMesh, tangentialSegments, radialSegments, coordinateAt,
-            amplitude, worldSeed, track);
+            amplitude, worldSeed, track, centerX, centerZ, atmosphereBiome, generateWater);
     }
 }
 
@@ -266,6 +295,7 @@ void TerrainBackdrop::update(
 
     mesh_.clear();
     waterMesh_.clear();
+    horizonMesh_.clear();
 
     // Highest density surrounds the vehicle. Two successively wider rings use
     // lower geometry density, but all vertices sample the exact same seeded
@@ -280,7 +310,7 @@ void TerrainBackdrop::update(
             const double z = normalizedGridCoordinate(row, kNearGridSegments) * kNearRadius;
             return glm::dvec2(centerX + x, centerZ + z);
         },
-        amplitude, worldSeed, track);
+        amplitude, worldSeed, track, centerX, centerZ, biome, true);
 
     const auto sideCoordinate = [](int side, double normalized, double radius,
                                    double worldCenterX, double worldCenterZ) {
@@ -303,11 +333,19 @@ void TerrainBackdrop::update(
     appendSquareRing(
         mesh_, waterMesh_, kNearGridSegments, kMidRingRadialSegments,
         centerX, centerZ, kNearRadius, kMidRadius, sideCoordinate,
-        amplitude, worldSeed, track);
+        amplitude, worldSeed, track, biome);
     appendSquareRing(
         mesh_, waterMesh_, kNearGridSegments, kFarRingRadialSegments,
         centerX, centerZ, kMidRadius, kFarRadius, sideCoordinate,
-        amplitude, worldSeed, track);
+        amplitude, worldSeed, track, biome);
+
+    // Sample a low-density outer ring from the same seeded world field. This
+    // produces real distant ridges instead of a detached screen-space backdrop.
+    // Distant water is omitted to keep the horizon pass compact and clean.
+    appendSquareRing(
+        horizonMesh_, waterMesh_, kNearGridSegments, kHorizonRingRadialSegments,
+        centerX, centerZ, kFarRadius, kHorizonRadius, sideCoordinate,
+        amplitude, worldSeed, track, biome, false);
 
     lastX_ = centerX;
     lastZ_ = centerZ;
