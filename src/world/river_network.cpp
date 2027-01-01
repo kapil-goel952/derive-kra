@@ -67,18 +67,6 @@ struct Node {
     return {cellX,cellZ,x,z,elevation};
 }
 
-[[nodiscard]] Node lowestNeighbour(const Node& node,std::uint32_t seed) noexcept {
-    Node lowest=node;
-    for(int dz=-1;dz<=1;++dz) {
-        for(int dx=-1;dx<=1;++dx) {
-            if(dx==0&&dz==0)continue;
-            const Node candidate=makeNode(node.x+dx,node.z+dz,seed);
-            if(candidate.elevation<lowest.elevation)lowest=candidate;
-        }
-    }
-    return lowest;
-}
-
 struct SegmentProjection {
     double distance{};
     double amount{};
@@ -116,9 +104,9 @@ ConnectedRiverSample sampleConnectedRiverNetwork(
 
     // Cache a 5x5 node neighbourhood. Normal river edges come from the central
     // 3x3 nodes; local minima in those cells may additionally become lake basins.
-    std::array<Node,25> nodes{};
+    std::array<Node,81> nodes{};
     const auto index=[](int dx,int dz) noexcept {
-        return static_cast<std::size_t>((dz+2)*5+(dx+2));
+        return static_cast<std::size_t>((dz+4)*9+(dx+4));
     };
     for(int dz=-2;dz<=2;++dz) {
         for(int dx=-2;dx<=2;++dx) {
@@ -136,6 +124,26 @@ ConnectedRiverSample sampleConnectedRiverNetwork(
         }
         return lowest;
     };
+
+    bool hasSink=false;
+    for(int dz=-1;dz<=1;++dz) {
+        for(int dx=-1;dx<=1;++dx) {
+            const Node& node=nodes[index(dx,dz)];
+            const Node end=downstream(dx,dz);
+            hasSink=hasSink||(end.x==node.x&&end.z==node.z);
+        }
+    }
+    // Only when a local sink exists, expand the cache to a 9x9 neighbourhood.
+    // This covers every candidate spill node and its downhill neighbour,
+    // avoiding repeated noise evaluations while searching possible outlets.
+    if(hasSink) {
+        for(int dz=-4;dz<=4;++dz) {
+            for(int dx=-4;dx<=4;++dx) {
+                if(dx>=-2&&dx<=2&&dz>=-2&&dz<=2)continue;
+                nodes[index(dx,dz)]=makeNode(baseX+dx,baseZ+dz,seed);
+            }
+        }
+    }
 
     ConnectedRiverSample result{};
     double nearestRiverDistance=1.0e9;
@@ -197,10 +205,20 @@ ConnectedRiverSample sampleConnectedRiverNetwork(
                                 continue;
                             if(std::max(std::abs(outerX-spillX),
                                         std::abs(outerZ-spillZ))>1)continue;
-                            const Node candidate=makeNode(
-                                start.x+outerX,start.z+outerZ,seed);
+                            const int candidateX=dx+outerX;
+                            const int candidateZ=dz+outerZ;
+                            const Node& candidate=nodes[index(candidateX,candidateZ)];
                             if(candidate.elevation>=spill.elevation-0.008)continue;
-                            const Node next=lowestNeighbour(candidate,seed);
+                            Node next=candidate;
+                            for(int nextZ=-1;nextZ<=1;++nextZ) {
+                                for(int nextX=-1;nextX<=1;++nextX) {
+                                    if(nextX==0&&nextZ==0)continue;
+                                    const Node& neighbour=nodes[index(
+                                        candidateX+nextX,candidateZ+nextZ)];
+                                    if(neighbour.elevation<next.elevation)
+                                        next=neighbour;
+                                }
+                            }
                             if(next.x==candidate.x&&next.z==candidate.z)continue;
                             const double candidateRadiusSquared=
                                 static_cast<double>(outerX*outerX+outerZ*outerZ);
