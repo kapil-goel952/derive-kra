@@ -6,7 +6,6 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
-#include <limits>
 
 namespace racing::world {
 namespace {
@@ -53,25 +52,25 @@ struct Node {
     const double x=(static_cast<double>(cellX)+0.5+jitterX)*kCellSpacing;
     const double z=(static_cast<double>(cellZ)+0.5+jitterZ)*kCellSpacing;
 
-    // The regional field is the shared macro-elevation potential used by
-    // every river edge. A strictly lower neighbour defines each downstream
-    // link, keeping the graph acyclic and deterministic.
+    // This shared regional elevation potential feeds the terrain heightfield
+    // and the drainage graph. Strictly descending links keep the graph acyclic.
     const double elevation=sampleFractalNoise2D(
         x*0.000055,z*0.000055,seed^0x6a09e667U,3);
     return {cellX,cellZ,x,z,elevation};
 }
 
-[[nodiscard]] double segmentDistance(
-    double x,double z,const Node& start,const Node& end
-) noexcept {
-    const double dx=end.worldX-start.worldX;
-    const double dz=end.worldZ-start.worldZ;
-    const double lengthSquared=dx*dx+dz*dz;
-    const double t=lengthSquared>1.0e-9
-        ?std::clamp(((x-start.worldX)*dx+(z-start.worldZ)*dz)/
-            lengthSquared,0.0,1.0):0.0;
-    return std::hypot(x-(start.worldX+dx*t),z-(start.worldZ+dz*t));
+[[nodiscard]] Node lowestNeighbour(const Node& node,std::uint32_t seed) noexcept {
+    Node lowest=node;
+    for(int dz=-1;dz<=1;++dz) {
+        for(int dx=-1;dx<=1;++dx) {
+            if(dx==0&&dz==0)continue;
+            const Node candidate=makeNode(node.x+dx,node.z+dz,seed);
+            if(candidate.elevation<lowest.elevation)lowest=candidate;
+        }
+    }
+    return lowest;
 }
+
 struct SegmentProjection {
     double distance{};
     double amount{};
@@ -95,8 +94,8 @@ struct SegmentProjection {
 ConnectedRiverSample sampleConnectedRiverNetwork(
     double worldX,double worldZ,std::uint32_t seed
 ) noexcept {
-    // The coordinate warp bends the visible network, while graph node
-    // positions remain absolute and shared across every terrain tile.
+    // Shared absolute-coordinate warp bends the graph while preserving the
+    // identity and exact endpoints of every seeded drainage node.
     const double warpX=sampleFractalNoise2D(
         worldX*0.00012,worldZ*0.00012,seed^0x1f83d9abU,2)*190.0;
     const double warpZ=sampleFractalNoise2D(
@@ -107,9 +106,8 @@ ConnectedRiverSample sampleConnectedRiverNetwork(
     const auto baseX=static_cast<std::int64_t>(std::floor(x/kCellSpacing));
     const auto baseZ=static_cast<std::int64_t>(std::floor(z/kCellSpacing));
 
-    // Cache the 5x5 node neighbourhood once. The central 3x3 nodes own the
-    // segments queried here; their complete 8-neighbour downhill choices and
-    // immediate tributary counts are available without a global height map.
+    // Cache a 5x5 node neighbourhood. Normal river edges come from the central
+    // 3x3 nodes; local minima in those cells may additionally become lake basins.
     std::array<Node,25> nodes{};
     const auto index=[](int dx,int dz) noexcept {
         return static_cast<std::size_t>((dz+2)*5+(dx+2));
@@ -132,8 +130,11 @@ ConnectedRiverSample sampleConnectedRiverNetwork(
     };
 
     ConnectedRiverSample result{};
-    double nearestDistance=1.0e9;
+    double nearestRiverDistance=1.0e9;
     double nearestAccumulation=0.0;
+    double lakeOutletChannel=0.0;
+    double nearestLakeOutletDistance=1.0e9;
+
     for(int dz=-1;dz<=1;++dz) {
         for(int dx=-1;dx<=1;++dx) {
             const Node& start=nodes[index(dx,dz)];
@@ -152,119 +153,153 @@ ConnectedRiverSample sampleConnectedRiverNetwork(
                 }
             }
 
-            if(end.x==start.x&&end.z==start.z) {
-                const double distance=std::hypot(x-start.worldX,z-start.worldZ);
-                result.outletWeight=std::max(
-                    result.outletWeight,1.0-smoothstep(35.0,190.0,distance));
+            if(end.x!=start.x||end.z!=start.z) {
+                const auto river=projectToSegment(
+                    x,z,start.worldX,start.worldZ,end.worldX,end.worldZ);
+                if(river.distance<nearestRiverDistance) {
+                    nearestRiverDistance=river.distance;
+                    nearestAccumulation=static_cast<double>(incoming);
+                }
+                if(incoming==0&&dx==0&&dz==0) {
+                    const double sourceDistance=std::hypot(
+                        x-start.worldX,z-start.worldZ);
+                    result.sourceWeight=std::max(result.sourceWeight,
+                        1.0-smoothstep(25.0,155.0,sourceDistance));
+                }
                 continue;
             }
 
-            const double distance=segmentDistance(x,z,start,end);
-            if(distance<nearestDistance) {
-                nearestDistance=distance;
-                nearestAccumulation=static_cast<double>(incoming);
+            // A graph sink is a genuine local depression: all eight adjacent
+            // nodes are higher. Fill it only to the lowest viable rim saddle.
+            Node spillNode{};
+            Node outletNode{};
+            double spillLevel=1.0e9;
+            for(int spillZ=-1;spillZ<=1;++spillZ) {
+                for(int spillX=-1;spillX<=1;++spillX) {
+                    if(spillX==0&&spillZ==0)continue;
+                    const Node& spill=nodes[index(dx+spillX,dz+spillZ)];
+                    if(spill.elevation<=start.elevation+0.025)continue;
+
+                    // Search just beyond the rim for a lower outlet node. It
+                    // must also have its own lower neighbour so the outlet
+                    // connects to the ordinary downhill river graph.
+                    for(int outerZ=-2;outerZ<=2;++outerZ) {
+                        for(int outerX=-2;outerX<=2;++outerX) {
+                            if(std::max(std::abs(outerX),std::abs(outerZ))!=2)
+                                continue;
+                            if(std::max(std::abs(outerX-spillX),
+                                        std::abs(outerZ-spillZ))>1)continue;
+                            const Node& candidate=nodes[index(outerX,outerZ)];
+                            if(candidate.elevation>=spill.elevation-0.008)continue;
+                            const Node next=lowestNeighbour(candidate,seed);
+                            if(next.x==candidate.x&&next.z==candidate.z)continue;
+                            if(spill.elevation<spillLevel) {
+                                spillLevel=spill.elevation;
+                                spillNode=spill;
+                                outletNode=candidate;
+                            }
+                        }
+                    }
+                }
             }
-            if(incoming==0&&dx==0&&dz==0) {
-                const double sourceDistance=std::hypot(
+            if(spillLevel>=1.0e8) {
+                const double sinkDistance=std::hypot(
                     x-start.worldX,z-start.worldZ);
-                result.sourceWeight=std::max(result.sourceWeight,
-                    1.0-smoothstep(25.0,155.0,sourceDistance));
+                result.outletWeight=std::max(result.outletWeight,
+                    1.0-smoothstep(35.0,190.0,sinkDistance));
+                continue;
             }
 
-            // A low node with a broad higher rim and an existing downhill
-            // edge is a natural open-basin candidate. Its fill plane is
-            // bounded by the lowest rim saddle; its outlet reuses this exact
-            // directed river edge, so the water body and stream cannot gap.
-            int higherNeighbours=0;
-            double spillElevation=std::numeric_limits<double>::max();
-            for(int oz=-1;oz<=1;++oz) {
-                for(int ox=-1;ox<=1;++ox) {
-                    if(ox==0&&oz==0)continue;
-                    const Node& neighbour=nodes[index(dx+ox,dz+oz)];
-                    if(neighbour.elevation>start.elevation+0.004) {
-                        ++higherNeighbours;
-                        spillElevation=std::min(
-                            spillElevation,neighbour.elevation);
-                    }
-                }
+            const auto basinHash=cellHash(
+                start.x,start.z,seed^0xb492b66fU);
+            if(unitHash(basinHash^0x6c44198cU)>0.35)continue;
+            const double moisture=sampleFractalNoise2D(
+                start.worldX*0.00049,start.worldZ*0.00049,
+                seed^0x68bc21ebU,3);
+            const double climate=smoothstep(-0.50,0.26,moisture);
+            if(climate<0.30||
+               biomeAtWorldPosition(start.worldX,start.worldZ,seed)==BiomeId::Mountain)
+                continue;
+
+            const double radius=220.0+
+                unitHash(basinHash^0x2f6e2b1U)*80.0;
+            const double centreDistance=std::hypot(
+                x-start.worldX,z-start.worldZ);
+            const double normalizedRadius=centreDistance/radius;
+            const double basinWeight=1.0-smoothstep(0.82,1.30,normalizedRadius);
+            const double lakeMask=climate*
+                (1.0-smoothstep(0.72,0.98,normalizedRadius));
+            const double depth=std::min(spillLevel-start.elevation,0.085);
+
+            if(lakeMask>result.lakeMask) {
+                result.basinWeight=basinWeight;
+                result.lakeMask=lakeMask;
+                result.lakeRimWeight=smoothstep(0.92,1.08,normalizedRadius)*
+                    (1.0-smoothstep(1.08,1.28,normalizedRadius));
+                result.lakeFillLevel=spillLevel;
+                result.lakeDepth=depth;
+                result.lakeFloorProfile=0.22+0.78*
+                    (1.0-normalizedRadius*normalizedRadius);
             }
-            if(higherNeighbours>=5&&
-               spillElevation>start.elevation+0.025) {
-                const auto basinHash=cellHash(
-                    start.x,start.z,seed^0xb492b66fU);
-                if(unitHash(basinHash^0x6c44198cU)>0.35)continue;
-                const double radius=220.0+
-                    unitHash(basinHash^0x2f6e2b1U)*80.0;
-                const double centreDistance=std::hypot(
-                    x-start.worldX,z-start.worldZ);
-                const double directionX=end.worldX-start.worldX;
-                const double directionZ=end.worldZ-start.worldZ;
-                const double directionLength=std::max(
-                    std::hypot(directionX,directionZ),1.0e-6);
-                const double shoreX=start.worldX+
-                    directionX/directionLength*radius*0.80;
-                const double shoreZ=start.worldZ+
-                    directionZ/directionLength*radius*0.80;
-                const auto outletProjection=projectToSegment(
-                    x,z,shoreX,shoreZ,end.worldX,end.worldZ);
-                if(centreDistance<=radius*1.30||
-                   outletProjection.distance<=64.0) {
-                    const double moisture=sampleFractalNoise2D(
-                        start.worldX*0.00049,start.worldZ*0.00049,
-                        seed^0x68bc21ebU,3);
-                    const double lakeClimate=smoothstep(-0.50,0.26,moisture);
-                    if(lakeClimate>=0.30&&
-                       biomeAtWorldPosition(start.worldX,start.worldZ,seed)!=
-                           BiomeId::Mountain) {
-                        const double normalizedRadius=centreDistance/radius;
-                        const double basinWeight=1.0-smoothstep(
-                            0.82,1.30,normalizedRadius);
-                        const double lakeMask=lakeClimate*
-                            (1.0-smoothstep(0.72,0.98,normalizedRadius));
-                        const double depth=std::min(
-                            spillElevation-start.elevation,0.085);
-                        if(lakeMask>result.lakeMask) {
-                            result.basinWeight=basinWeight;
-                            result.lakeMask=lakeMask;
-                            result.lakeRimWeight=
-                                smoothstep(0.92,1.08,normalizedRadius)*
-                                (1.0-smoothstep(1.08,1.28,normalizedRadius));
-                            result.lakeFillLevel=start.elevation+depth;
-                            result.lakeDepth=depth;
-                            result.lakeFloorProfile=0.22+0.78*
-                                (1.0-normalizedRadius*normalizedRadius);
-                        }
-                        const double outletWeight=1.0-smoothstep(
-                            18.0,64.0,outletProjection.distance);
-                        if(outletWeight>result.lakeOutletWeight) {
-                            result.lakeOutletWeight=outletWeight;
-                            result.lakeOutletProgress=outletProjection.amount;
-                            result.lakeOutletFillLevel=start.elevation+depth;
-                            result.lakeBankWeight=
-                                smoothstep(42.0,95.0,outletProjection.distance)*
-                                (1.0-smoothstep(170.0,290.0,
-                                    outletProjection.distance));
-                            result.lakeOutletElevation=end.elevation;
-                        }
-                    }
-                }
+
+            // The lake outlet starts near the shore, crosses the lowest spill
+            // saddle, then descends to an outer graph node. That outer node has
+            // a normal downhill edge of its own, joining the river network.
+            const double directionX=spillNode.worldX-start.worldX;
+            const double directionZ=spillNode.worldZ-start.worldZ;
+            const double directionLength=std::max(
+                std::hypot(directionX,directionZ),1.0e-6);
+            const double shoreX=start.worldX+
+                directionX/directionLength*radius*0.80;
+            const double shoreZ=start.worldZ+
+                directionZ/directionLength*radius*0.80;
+            const auto first=projectToSegment(
+                x,z,shoreX,shoreZ,spillNode.worldX,spillNode.worldZ);
+            const auto second=projectToSegment(
+                x,z,spillNode.worldX,spillNode.worldZ,
+                outletNode.worldX,outletNode.worldZ);
+            const double totalLength=std::max(first.length+second.length,1.0e-6);
+            double outletDistance=first.distance;
+            double outletProgress=first.amount*first.length/totalLength;
+            if(second.distance<outletDistance) {
+                outletDistance=second.distance;
+                outletProgress=(first.length+
+                    second.amount*second.length)/totalLength;
+            }
+
+            lakeOutletChannel=std::max(lakeOutletChannel,
+                1.0-smoothstep(24.0,88.0,outletDistance));
+            if(outletDistance<nearestLakeOutletDistance) {
+                nearestLakeOutletDistance=outletDistance;
+                result.lakeOutletWeight=1.0-smoothstep(
+                    18.0,64.0,outletDistance);
+                result.lakeOutletProgress=std::clamp(
+                    outletProgress,0.0,1.0);
+                result.lakeOutletFillLevel=spillLevel;
+                result.lakeOutletElevation=outletNode.elevation;
+                result.lakeBankWeight=smoothstep(42.0,95.0,outletDistance)*
+                    (1.0-smoothstep(170.0,290.0,outletDistance));
             }
         }
     }
 
-    if(nearestDistance<1.0e8) {
+    if(nearestRiverDistance<1.0e8) {
         const double width=19.0+nearestAccumulation*15.0;
-        const double accumulationFactor=std::clamp(
+        const double accumulation=std::clamp(
             0.48+nearestAccumulation*0.18,0.48,1.0);
         result.channelWeight=std::clamp(
-            (1.0-smoothstep(width,width+58.0,nearestDistance))*
-            accumulationFactor,0.0,1.0);
+            (1.0-smoothstep(width,width+58.0,nearestRiverDistance))*
+            accumulation,0.0,1.0);
         result.watershedWeight=std::clamp(
-            1.0-smoothstep(115.0,620.0,nearestDistance),0.0,1.0);
+            1.0-smoothstep(115.0,620.0,nearestRiverDistance),0.0,1.0);
         result.bankWeight=std::clamp(
-            smoothstep(45.0,105.0,nearestDistance)*
-            (1.0-smoothstep(180.0,330.0,nearestDistance)),0.0,1.0);
+            smoothstep(45.0,105.0,nearestRiverDistance)*
+            (1.0-smoothstep(180.0,330.0,nearestRiverDistance)),0.0,1.0);
     }
+    result.channelWeight=std::max(result.channelWeight,lakeOutletChannel);
+    result.watershedWeight=std::max(
+        result.watershedWeight,result.basinWeight*0.60);
+    result.bankWeight=std::max(result.bankWeight,result.lakeBankWeight);
     return result;
 }
 
