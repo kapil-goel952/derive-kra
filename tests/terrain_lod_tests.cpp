@@ -1,4 +1,5 @@
 #include "render/terrain_backdrop.hpp"
+#include "world/biomes.hpp"
 #include "world/landforms.hpp"
 #include "world/noise.hpp"
 #include "world/track_world.hpp"
