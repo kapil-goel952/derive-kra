@@ -267,6 +267,17 @@ int main() {
         1234.5,-6789.0,48.0,seed+1U);
     assert(std::abs(featureA.ridgeWeight-alternateRidgeSeed.ridgeWeight)>1.0e-5||
            std::abs(featureA.foothillWeight-alternateRidgeSeed.foothillWeight)>1.0e-5);
+
+    // The nearest-site pair must remain continuous when moving through a
+    // lattice-cell boundary in either coordinate direction.
+    const auto ridgeBeforeBoundary=world::sampleLandformAt(
+        6800.0-0.01,1234.5,48.0,seed);
+    const auto ridgeAfterBoundary=world::sampleLandformAt(
+        6800.0+0.01,1234.5,48.0,seed);
+    assert(std::abs(ridgeBeforeBoundary.ridgeWeight-
+                    ridgeAfterBoundary.ridgeWeight)<0.002);
+    assert(std::abs(ridgeBeforeBoundary.height-
+                    ridgeAfterBoundary.height)<0.02);
     assert(featureA.landform==featureB.landform);
 
     const auto biomeA=world::biomeAtWorldPosition(400,-700,seed);
