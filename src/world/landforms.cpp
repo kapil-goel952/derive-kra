@@ -354,13 +354,34 @@ LandformSample sampleLandformAt(
     const double moisture=sampleFractalNoise2D(
         worldX*0.00049,worldZ*0.00049,seed^0x68bc21ebU,3);
     const double riverClimate=smoothstep(-0.48,0.24,moisture);
+    // Build a lightweight watershed hierarchy from two independent,
+    // domain-warped drainage fields. The primary field supplies trunk rivers;
+    // the secondary field supplies narrower tributaries which preferentially
+    // join the existing valley corridors. This is a deterministic flow-network
+    // approximation, not a per-frame particle or erosion simulation.
+    const double tributaryField=sampleFractalNoise2D(
+        x*0.00071+z*0.00019,z*0.00063-x*0.00015,
+        seed^0x3f84d5b5U,3);
+    const double trunkChannel=1.0-smoothstep(
+        0.007,0.042,std::abs(drainage));
+    const double tributaryChannel=1.0-smoothstep(
+        0.006,0.031,std::abs(tributaryField));
+    const double watershedWeight=std::clamp(
+        std::max(valleyWeight*0.72,
+            (1.0-smoothstep(0.12,0.38,std::abs(drainage)))*0.48),
+        0.0,1.0);
     const double riverMask=std::clamp(
-        (1.0-smoothstep(0.007,0.042,std::abs(drainage)))*
-        riverClimate*(0.30+valleyWeight*0.70),0.0,1.0);
+        std::max(trunkChannel*0.78,
+            tributaryChannel*(0.18+valleyWeight*0.46))*
+            riverClimate*(0.30+watershedWeight*0.70),0.0,1.0);
+    const double riverBankWeight=std::clamp(
+        smoothstep(0.018,0.045,std::abs(drainage))*
+        (1.0-smoothstep(0.075,0.15,std::abs(drainage)))*
+        riverClimate*(0.25+watershedWeight*0.75),0.0,1.0);
 
-    // Lakes occupy broad, lowland basins. A water surface remains above the
-    // carved basin floor so later rendering can draw water without inventing
-    // a second, disconnected terrain height calculation.
+    // Lakes occupy broad lowland basins. Their water surface is derived from
+    // the final carved terrain height below, so the water cannot be buried by
+    // the river/valley carve or float independently of the channel floor.
     // A second, independently warped scalar field creates long canyon
     // systems. Its narrow zero bands form the canyon floor; adjacent bands
     // become steep cliff walls. Absolute-coordinate noise keeps streamed
@@ -419,12 +440,15 @@ LandformSample sampleLandformAt(
         valleyWeight*(0.20+foothillWeight*0.30+uplandWeight*0.06)+
         valleyCorridorWeight*(0.06+mountainRegion*0.08)+
         mountainPassWeight*(0.18+ridgeWeight*0.12);
-    const double riverCarve=riverMask*0.16;
+    const double riverCarve=riverMask*0.19;
+    const double bankShoulder=riverBankWeight*0.018;
     const double lakeCarve=lakeMask*0.24;
     const double baseHeight=canyonShape*amplitude;
-    const double height=(canyonShape-valleyCarve-riverCarve-lakeCarve)*amplitude;
-    const double waterSurface=baseHeight-
-        amplitude*(lakeMask>riverMask?0.105:0.065);
+    const double height=(canyonShape-valleyCarve-riverCarve-lakeCarve+
+        bankShoulder)*amplitude;
+    // Water stays a small, mask-scaled distance above the final channel floor.
+    const double waterSurface=height+
+        amplitude*std::max(riverMask*0.035,lakeMask*0.045);
 
     LandformKind kind=LandformKind::Plains;
     if(mountainPassWeight>0.46)kind=LandformKind::MountainPass;
@@ -445,7 +469,8 @@ LandformSample sampleLandformAt(
         mountainWeight,ridgeWeight,foothillWeight,valleyCorridorWeight,
         mountainPassWeight,valleyWeight,plateauWeight,plateauRimWeight,
         mesaWeight,mesaRimWeight,mesaBenchWeight,
-        canyonWeight,cliffWeight,riverMask,lakeMask,biome,kind
+        canyonWeight,cliffWeight,watershedWeight,riverBankWeight,
+        riverMask,lakeMask,biome,kind
     };
 }
 
