@@ -3,6 +3,7 @@
 #include "world/noise.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -43,7 +44,32 @@ namespace {
 struct RidgeNetworkSample {
     double crest{};
     double foothills{};
+    double valleyCorridor{};
+    double passCorridor{};
 };
+
+struct RidgeSite {
+    double x{};
+    double z{};
+};
+
+[[nodiscard]] double pointSegmentDistanceSquared(
+    double pointX,double pointZ,
+    const RidgeSite& start,const RidgeSite& end
+) noexcept {
+    const double segmentX=end.x-start.x;
+    const double segmentZ=end.z-start.z;
+    const double lengthSquared=segmentX*segmentX+segmentZ*segmentZ;
+    const double inverseLengthSquared=lengthSquared>1.0e-9
+        ? 1.0/lengthSquared : 0.0;
+    const double projection=std::clamp(
+        ((pointX-start.x)*segmentX+(pointZ-start.z)*segmentZ)*
+            inverseLengthSquared,
+        0.0,1.0);
+    const double deltaX=pointX-(start.x+segmentX*projection);
+    const double deltaZ=pointZ-(start.z+segmentZ*projection);
+    return deltaX*deltaX+deltaZ*deltaZ;
+}
 
 // A seeded jittered Voronoi skeleton creates connected, branching ridge lines.
 // The d2-d1 distance field is zero on cell boundaries and grows away from the
@@ -65,21 +91,30 @@ struct RidgeNetworkSample {
     const auto baseX=static_cast<std::int64_t>(std::floor(warpedX/kCellSpacing));
     const auto baseZ=static_cast<std::int64_t>(std::floor(warpedZ/kCellSpacing));
 
+    // Cache a 5x5 block of seeded sites. The outer row/column provides
+    // neighbour endpoints for the corridor links around the local 3x3 cells.
+    std::array<RidgeSite,25> sites{};
+    const auto siteIndex=[](int offsetX,int offsetZ) noexcept {
+        return static_cast<std::size_t>((offsetZ+2)*5+(offsetX+2));
+    };
     double nearest=std::numeric_limits<double>::max();
     double secondNearest=std::numeric_limits<double>::max();
     // Search two cells in every direction so the nearest pair cannot change
     // merely because the query crosses an integer lattice-cell boundary.
-    for(std::int64_t dz=-2;dz<=2;++dz) {
-        for(std::int64_t dx=-2;dx<=2;++dx) {
+    for(int dz=-2;dz<=2;++dz) {
+        for(int dx=-2;dx<=2;++dx) {
             const auto cellX=baseX+dx;
             const auto cellZ=baseZ+dz;
             const auto hash=ridgeCellHash(cellX,cellZ,seed^0x1f83d9abU);
             const double offsetX=(unitHash(hash^0xa54ff53aU)*2.0-1.0)*kNodeJitter;
             const double offsetZ=(unitHash(hash^0x3c6ef372U)*2.0-1.0)*kNodeJitter;
-            const double nodeX=(static_cast<double>(cellX)+0.5+offsetX)*kCellSpacing;
-            const double nodeZ=(static_cast<double>(cellZ)+0.5+offsetZ)*kCellSpacing;
-            const double deltaX=warpedX-nodeX;
-            const double deltaZ=warpedZ-nodeZ;
+            const RidgeSite site{
+                (static_cast<double>(cellX)+0.5+offsetX)*kCellSpacing,
+                (static_cast<double>(cellZ)+0.5+offsetZ)*kCellSpacing
+            };
+            sites[siteIndex(dx,dz)]=site;
+            const double deltaX=warpedX-site.x;
+            const double deltaZ=warpedZ-site.z;
             const double distanceSquared=deltaX*deltaX+deltaZ*deltaZ;
             if(distanceSquared<nearest) {
                 secondNearest=nearest;
@@ -96,7 +131,33 @@ struct RidgeNetworkSample {
         std::max(0.0,secondDistance-nearestDistance)/kCellSpacing;
     const double crest=1.0-smoothstep(0.012,0.105,normalizedEdgeDistance);
     const double foothills=1.0-smoothstep(0.085,0.44,normalizedEdgeDistance);
-    return {crest,foothills};
+
+    // Connect neighbouring cell sites with a sparse, triangulated corridor
+    // graph. The links cross the Voronoi ridge skeleton at natural saddle
+    // points, creating traversable mountain passes between adjoining valleys.
+    // Every cell owns only forward-facing links, so the graph is deterministic
+    // and connected without storing a global graph or per-world tile state.
+    static constexpr std::array<std::array<int,2>,4> kNeighbourLinks{{
+        {{1,0}}, {{0,1}}, {{1,1}}, {{-1,1}}
+    }};
+    double nearestCorridorSquared=std::numeric_limits<double>::max();
+    for(int cellZ=-1;cellZ<=1;++cellZ) {
+        for(int cellX=-1;cellX<=1;++cellX) {
+            const auto& start=sites[siteIndex(cellX,cellZ)];
+            for(const auto& link:kNeighbourLinks) {
+                const auto& end=sites[siteIndex(
+                    cellX+link[0],cellZ+link[1])];
+                nearestCorridorSquared=std::min(
+                    nearestCorridorSquared,
+                    pointSegmentDistanceSquared(warpedX,warpedZ,start,end));
+            }
+        }
+    }
+
+    const double corridorDistance=std::sqrt(nearestCorridorSquared);
+    const double valleyCorridor=1.0-smoothstep(180.0,1120.0,corridorDistance);
+    const double passCorridor=valleyCorridor*crest;
+    return {crest,foothills,valleyCorridor,passCorridor};
 }
 }
 
@@ -157,10 +218,15 @@ LandformSample sampleLandformAt(
 
     // Broad shoulders carry most of the range's footprint; the sharper,
     // connected Voronoi crest network adds the high spine and local peaks.
+    const double valleyCorridorWeight=std::clamp(
+        mountainRegion*ridgeNetwork.valleyCorridor,0.0,1.0);
+    const double mountainPassWeight=std::clamp(
+        mountainRegion*ridgeNetwork.passCorridor,0.0,1.0);
     const double mountainMass=mountainRegion*
         (0.08+ridgeNetwork.foothills*0.46+
          spineProfile*(1.38+ridgeDetail*0.34))*
-        (0.88+uplandWeight*0.24);
+        (0.88+uplandWeight*0.24)*
+        (1.0-mountainPassWeight*0.56);
 
     // Flat-topped highlands with a relatively narrow erosion boundary read as
     // plateaus and mesas. They are suppressed where major mountain belts form.
@@ -177,9 +243,14 @@ LandformSample sampleLandformAt(
         x*0.00043,z*0.00043,seed^0x9b05688cU,3);
     const double valleyCore=1.0-smoothstep(0.018,0.13,std::abs(drainage));
     const double valleyWide=1.0-smoothstep(0.075,0.34,std::abs(drainage));
-    const double valleyWeight=std::clamp(
+    const double drainageValleyWeight=std::clamp(
         std::max(valleyCore*0.72,valleyWide*0.30)*
         (0.48+mountainRegion*0.52),0.0,1.0);
+    // The connected corridor graph links low basins through mountain belts.
+    // Keep the existing broad drainage field, but let the new path network
+    // supply the continuous valley floor and its narrow pass intersections.
+    const double valleyWeight=std::clamp(
+        std::max(drainageValleyWeight,valleyCorridorWeight*0.78),0.0,1.0);
 
     const double moisture=sampleFractalNoise2D(
         worldX*0.00049,worldZ*0.00049,seed^0x68bc21ebU,3);
@@ -210,8 +281,10 @@ LandformSample sampleLandformAt(
         mountainMass+plateauWeight*plateauTop+
         (biome==BiomeId::Desert?duneShape*0.70:0.0);
 
-    const double valleyCarve=valleyWeight*
-        (0.20+foothillWeight*0.34+uplandWeight*0.06);
+    const double valleyCarve=
+        valleyWeight*(0.20+foothillWeight*0.30+uplandWeight*0.06)+
+        valleyCorridorWeight*(0.10+mountainRegion*0.14)+
+        mountainPassWeight*(0.42+ridgeWeight*0.24);
     const double riverCarve=riverMask*0.16;
     const double lakeCarve=lakeMask*0.24;
     const double baseHeight=baseShape*amplitude;
@@ -220,18 +293,20 @@ LandformSample sampleLandformAt(
         amplitude*(lakeMask>riverMask?0.105:0.065);
 
     LandformKind kind=LandformKind::Plains;
-    if(lakeMask>0.52)kind=LandformKind::Basin;
+    if(mountainPassWeight>0.46)kind=LandformKind::MountainPass;
+    else if(lakeMask>0.52)kind=LandformKind::Basin;
+    else if(valleyCorridorWeight>0.42||valleyWeight>0.55)
+        kind=LandformKind::Valley;
     else if(mountainWeight>0.30)kind=LandformKind::MountainRange;
     else if(plateauWeight>0.58)kind=LandformKind::Plateau;
-    else if(valleyWeight>0.48)kind=LandformKind::Valley;
     else if(biome==BiomeId::Desert)kind=LandformKind::Dunes;
     else if(std::abs(broadHills)>0.18||std::abs(localHills)>0.20)
         kind=LandformKind::RollingHills;
 
     return {
         height,regionalElevation,uplandWeight,lowlandWeight,waterSurface,
-        mountainWeight,ridgeWeight,foothillWeight,valleyWeight,plateauWeight,
-        riverMask,lakeMask,biome,kind
+        mountainWeight,ridgeWeight,foothillWeight,valleyCorridorWeight,
+        mountainPassWeight,valleyWeight,plateauWeight,riverMask,lakeMask,biome,kind
     };
 }
 
