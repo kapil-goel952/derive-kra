@@ -11,6 +11,7 @@ on:
       - feat/environment-physics-and-offroad-vfx
       - feat/procedural-landmass-world
       - feat/terrain-lod-seam-validation
+      - feat/connected-mountain-ranges
   workflow_dispatch:
 
 permissions:
