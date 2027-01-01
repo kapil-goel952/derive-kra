@@ -28,9 +28,13 @@ constexpr double kAmplitudeThreshold = 0.8;
 
 struct WaterClipVertex {
     glm::vec3 position{};
+    glm::vec3 bankPosition{};
     glm::vec2 uv{};
     glm::vec3 color{};
+    glm::vec3 bankColor{};
     float mask{};
+    float bankMask{};
+    float riverFlow{};
 };
 
 struct TerrainVertexSample {
@@ -64,9 +68,13 @@ struct TerrainVertexSample {
         : 0.5F;
     return {
         first->position + (second->position - first->position) * t,
+        first->bankPosition + (second->bankPosition - first->bankPosition) * t,
         first->uv + (second->uv - first->uv) * t,
         first->color + (second->color - first->color) * t,
-        first->mask + (second->mask - first->mask) * t
+        first->bankColor + (second->bankColor - first->bankColor) * t,
+        first->mask + (second->mask - first->mask) * t,
+        first->bankMask + (second->bankMask - first->bankMask) * t,
+        first->riverFlow + (second->riverFlow - first->riverFlow) * t
     };
 }
 
@@ -114,6 +122,190 @@ void appendWaterTriangle(
         mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U});
     }
 }
+
+void appendBankTriangle(
+    world::CpuMesh& mesh, const std::array<WaterClipVertex, 3>& triangle
+) {
+    constexpr float kBankThreshold = 0.42F;
+    std::array<WaterClipVertex, 6> input{}, output{};
+    std::copy(triangle.begin(), triangle.end(), input.begin());
+    const std::size_t inputCount = triangle.size();
+    std::size_t outputCount = 0U;
+
+    // Wet banks and lake rims are clipped independently from the water plane.
+    // This leaves a continuous, irregular shoreline even when the water mask
+    // itself is too narrow to occupy an entire terrain grid cell.
+    for (std::size_t i = 0; i < inputCount; ++i) {
+        const auto& current = input[i];
+        const auto& previous = input[(i + inputCount - 1U) % inputCount];
+        const bool currentInside = current.bankMask >= kBankThreshold;
+        const bool previousInside = previous.bankMask >= kBankThreshold;
+        if (currentInside != previousInside) {
+            const auto* first = &previous;
+            const auto* second = &current;
+            if (waterVertexLess(current, previous)) std::swap(first, second);
+            const float denominator = second->bankMask - first->bankMask;
+            const float t = std::abs(denominator) > 1.0e-7F
+                ? std::clamp((kBankThreshold - first->bankMask) / denominator, 0.0F, 1.0F)
+                : 0.5F;
+            output[outputCount++] = {
+                first->position + (second->position - first->position) * t,
+                first->bankPosition + (second->bankPosition - first->bankPosition) * t,
+                first->uv + (second->uv - first->uv) * t,
+                first->color + (second->color - first->color) * t,
+                first->bankColor + (second->bankColor - first->bankColor) * t,
+                first->mask + (second->mask - first->mask) * t,
+                first->bankMask + (second->bankMask - first->bankMask) * t,
+                first->riverFlow + (second->riverFlow - first->riverFlow) * t
+            };
+        }
+        if (currentInside) output[outputCount++] = current;
+    }
+    if (outputCount < 3U) return;
+
+    for (std::size_t i = 1U; i + 1U < outputCount; ++i) {
+        const std::array<WaterClipVertex, 3> face{{output[0], output[i], output[i + 1U]}};
+        const glm::vec3 a=face[0].bankPosition;
+        const glm::vec3 b=face[1].bankPosition;
+        const glm::vec3 d=face[2].bankPosition;
+        glm::vec3 normal=glm::cross(b-a,d-a);
+        const float lengthSquared=glm::dot(normal,normal);
+        normal=lengthSquared>1.0e-10F
+            ?normal*(1.0F/std::sqrt(lengthSquared)):glm::vec3(0.0F,1.0F,0.0F);
+        if(normal.y<0.0F)normal=-normal;
+        const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
+        for(const auto& vertex:face) {
+            mesh.vertices.push_back({
+                vertex.bankPosition,normal,vertex.uv,vertex.bankColor
+            });
+        }
+        mesh.indices.insert(mesh.indices.end(),{base,base+1U,base+2U});
+    }
+}
+
+[[nodiscard]] glm::vec3 wetBankColor(world::BiomeId biome) {
+    switch(biome) {
+        case world::BiomeId::Desert: return {0.39F,0.31F,0.21F};
+        case world::BiomeId::Snow: return {0.50F,0.60F,0.64F};
+        case world::BiomeId::Forest: return {0.13F,0.24F,0.18F};
+        case world::BiomeId::Grassland: return {0.29F,0.34F,0.20F};
+        case world::BiomeId::Mountain: return {0.30F,0.31F,0.29F};
+    }
+    return {0.27F,0.30F,0.24F};
+}
+
+void appendEffectQuad(
+    world::CpuMesh& mesh,const std::array<glm::vec3,4>& points,
+    const glm::vec3& color,bool doubleSided
+) {
+    glm::vec3 normal=glm::cross(points[1]-points[0],points[2]-points[0]);
+    const float lengthSquared=glm::dot(normal,normal);
+    normal=lengthSquared>1.0e-10F
+        ?normal*(1.0F/std::sqrt(lengthSquared)):glm::vec3(0.0F,1.0F,0.0F);
+    const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
+    constexpr std::array<glm::vec2,4> uvs{{
+        {0.0F,0.0F},{1.0F,0.0F},{1.0F,1.0F},{0.0F,1.0F}
+    }};
+    for(std::size_t i=0;i<points.size();++i)
+        mesh.vertices.push_back({points[i],normal,uvs[i],color});
+    mesh.indices.insert(mesh.indices.end(),{
+        base,base+1U,base+2U,base,base+2U,base+3U
+    });
+    if(doubleSided) {
+        mesh.indices.insert(mesh.indices.end(),{
+            base+2U,base+1U,base,base+3U,base+2U,base
+        });
+    }
+}
+
+void appendWaterFlowEffects(
+    world::CpuMesh& rapidsMesh,world::CpuMesh& waterfallsMesh,
+    const std::array<WaterClipVertex,4>& corners
+) {
+    const double flowWeight=(
+        static_cast<double>(corners[0].riverFlow)+
+        static_cast<double>(corners[1].riverFlow)+
+        static_cast<double>(corners[2].riverFlow)+
+        static_cast<double>(corners[3].riverFlow))*0.25;
+    if(flowWeight<0.38)return;
+
+    // Estimate the water-plane gradient over the actual warped grid cell. The
+    // local downhill direction determines foam streaks and the orientation of
+    // any steep-drop curtain; lake interiors remain calm because their water
+    // plane is level and they carry no river-flow mask.
+    const glm::dvec2 p00(corners[0].position.x,corners[0].position.z);
+    const glm::dvec2 p10(corners[1].position.x,corners[1].position.z);
+    const glm::dvec2 p01(corners[2].position.x,corners[2].position.z);
+    const glm::dvec2 p11(corners[3].position.x,corners[3].position.z);
+    const glm::dvec2 uAxis=((p10-p00)+(p11-p01))*0.5;
+    const glm::dvec2 vAxis=((p01-p00)+(p11-p10))*0.5;
+    const double du=((corners[1].position.y-corners[0].position.y)+
+                     (corners[3].position.y-corners[2].position.y))*0.5;
+    const double dv=((corners[2].position.y-corners[0].position.y)+
+                     (corners[3].position.y-corners[1].position.y))*0.5;
+    const double determinant=uAxis.x*vAxis.y-uAxis.y*vAxis.x;
+    if(std::abs(determinant)<1.0e-5)return;
+    const double gradientX=(du*vAxis.y-uAxis.y*dv)/determinant;
+    const double gradientZ=(uAxis.x*dv-du*vAxis.x)/determinant;
+    const double slope=std::hypot(gradientX,gradientZ);
+    if(slope<0.035)return;
+
+    const double flowLength=std::max(
+        1.0,std::hypot(uAxis.x,uAxis.y)+std::hypot(vAxis.x,vAxis.y))*0.5;
+    const glm::dvec2 flow(-gradientX/slope,-gradientZ/slope);
+    const glm::dvec2 across(flow.y,-flow.x);
+    const glm::dvec2 center=(p00+p10+p01+p11)*0.25;
+    const double waterY=(
+        static_cast<double>(corners[0].position.y)+
+        static_cast<double>(corners[1].position.y)+
+        static_cast<double>(corners[2].position.y)+
+        static_cast<double>(corners[3].position.y))*0.25;
+    const float foam=static_cast<float>(
+        std::clamp((slope-0.035)/0.16,0.0,1.0)*flowWeight);
+    const glm::vec3 foamColor=glm::mix(
+        glm::vec3(0.50F,0.74F,0.80F),
+        glm::vec3(0.86F,0.95F,0.96F),foam);
+
+    const double streakLength=std::clamp(flowLength*1.20,2.2,15.0);
+    const double streakWidth=std::clamp(flowLength*0.55,1.0,7.0);
+    const glm::dvec2 along=flow*(streakLength*0.5);
+    const glm::dvec2 side=across*(streakWidth*0.5);
+    const float foamY=static_cast<float>(waterY+0.045);
+    const auto foamPoint=[&](const glm::dvec2& point) {
+        return glm::vec3(static_cast<float>(point.x),foamY,
+                         static_cast<float>(point.y));
+    };
+    appendEffectQuad(rapidsMesh,{{
+        foamPoint(center-along-side),foamPoint(center+along-side),
+        foamPoint(center+along+side),foamPoint(center-along+side)
+    }},foamColor,false);
+
+    // Only pronounced downhill drops receive a vertical low-poly water sheet.
+    // It spans the channel across-flow and is double-sided for the fixed
+    // back-face-culling renderer. Moderate slopes get foam alone.
+    if(slope<0.14)return;
+    const double drop=std::clamp(slope*flowLength*0.72,0.35,3.2);
+    const double fallWidth=std::clamp(flowLength*1.5,4.0,17.0);
+    const glm::dvec2 halfSide=across*(fallWidth*0.5);
+    const float top=static_cast<float>(waterY+drop*0.48);
+    const float bottom=static_cast<float>(waterY-drop*0.52);
+    const glm::vec3 leftTop(
+        static_cast<float>(center.x-halfSide.x),top,
+        static_cast<float>(center.y-halfSide.y));
+    const glm::vec3 rightTop(
+        static_cast<float>(center.x+halfSide.x),top,
+        static_cast<float>(center.y+halfSide.y));
+    const glm::vec3 rightBottom(
+        static_cast<float>(center.x+halfSide.x),bottom,
+        static_cast<float>(center.y+halfSide.y));
+    const glm::vec3 leftBottom(
+        static_cast<float>(center.x-halfSide.x),bottom,
+        static_cast<float>(center.y-halfSide.y));
+    appendEffectQuad(waterfallsMesh,{{
+        leftTop,rightTop,rightBottom,leftBottom
+    }},{0.43F,0.72F,0.83F},true);
+}
+
 
 [[nodiscard]] glm::vec3 waterColor(world::BiomeId biome) {
     switch (biome) {
