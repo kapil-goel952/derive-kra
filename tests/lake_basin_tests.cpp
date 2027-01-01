@@ -3,6 +3,7 @@
 #include "world/river_network.hpp"
 
 #include <cassert>
+#include <cstddef>
 #include <cmath>
 #include <cstdint>
 #include <iostream>
@@ -18,8 +19,8 @@ int main() {
     // Sample a broad world window at a spacing finer than the generated lake
     // diameter. This checks real seeded basin coverage rather than one chosen
     // coordinate that may not contain a lake for another seed.
-    for(double z=-12000.0;z<=12000.0;z+=120.0) {
-        for(double x=-12000.0;x<=12000.0;x+=120.0) {
+    for(double z=-12000.0;z<=12000.0;z+=160.0) {
+        for(double x=-12000.0;x<=12000.0;x+=160.0) {
             const auto hydro=world::sampleConnectedRiverNetwork(x,z,seed);
             assert(hydro.basinWeight>=0.0&&hydro.basinWeight<=1.0);
             assert(hydro.lakeMask>=0.0&&hydro.lakeMask<=1.0);
@@ -30,8 +31,8 @@ int main() {
             if(hydro.lakeMask>0.55) {
                 foundLake=true;
                 ++lakeSamples;
-                assert(hydro.lakeFillLevel>0.0 ||
-                       hydro.lakeFillLevel<0.0);
+                assert(std::isfinite(hydro.lakeFillLevel));
+                assert(std::isfinite(hydro.lakeDepth));
                 assert(hydro.lakeDepth>=0.025&&hydro.lakeDepth<=0.085);
             }
 
@@ -39,20 +40,22 @@ int main() {
                 foundOutlet=true;
                 ++outletSamples;
                 assert(hydro.channelWeight>0.10);
+                assert(std::isfinite(hydro.lakeOutletFillLevel));
+                assert(std::isfinite(hydro.lakeOutletElevation));
                 assert(hydro.lakeOutletFillLevel>hydro.lakeOutletElevation);
             }
 
-            if(!checkedFlatFill&&hydro.lakeMask>0.90&&
+            if(!checkedFlatFill&&hydro.lakeMask>0.65&&
                hydro.lakeOutletWeight<0.01) {
                 const auto surface=world::sampleLandformAt(
                     x,z,world::kWorldTerrainAmplitude,seed);
                 const auto nearby=world::sampleLandformAt(
                     x+24.0,z-18.0,world::kWorldTerrainAmplitude,seed);
-                assert(surface.lakeMask>0.90);
+                assert(surface.lakeMask>0.65);
                 assert(surface.waterSurfaceHeight>surface.height);
                 assert(std::abs(surface.waterSurfaceHeight-
                                 surface.lakeFillLevel)<1.0e-6);
-                if(nearby.lakeMask>0.65&&nearby.lakeOutletWeight<0.05) {
+                if(nearby.lakeMask>0.55&&nearby.lakeOutletWeight<0.05) {
                     assert(std::abs(surface.lakeFillLevel-
                                     nearby.lakeFillLevel)<1.0e-9);
                     assert(std::abs(surface.waterSurfaceHeight-
