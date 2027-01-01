@@ -210,6 +210,7 @@ int main() {
             assert(sample.riverBankWeight>=0.0&&sample.riverBankWeight<=1.0);
             assert(sample.riverMask>=0.0&&sample.riverMask<=1.0);
             assert(sample.lakeMask>=0.0&&sample.lakeMask<=1.0);
+            assert(sample.lakeRimWeight>=0.0&&sample.lakeRimWeight<=1.0);
             assert(sample.lakeBasinWeight>=0.0&&sample.lakeBasinWeight<=1.0);
             assert(sample.lakeOutletWeight>=0.0&&sample.lakeOutletWeight<=1.0);
             assert(std::isfinite(sample.lakeFillLevel));
@@ -432,6 +433,7 @@ int main() {
     assert(std::abs(featureA.cliffWeight-featureB.cliffWeight)<1.0e-12);
     assert(std::abs(featureA.watershedWeight-featureB.watershedWeight)<1.0e-12);
     assert(std::abs(featureA.riverBankWeight-featureB.riverBankWeight)<1.0e-12);
+    assert(std::abs(featureA.lakeRimWeight-featureB.lakeRimWeight)<1.0e-12);
     const auto alternateRidgeSeed=world::sampleLandformAt(
         1234.5,-6789.0,48.0,seed+1U);
     assert(std::abs(featureA.ridgeWeight-alternateRidgeSeed.ridgeWeight)>1.0e-5||
@@ -446,6 +448,9 @@ int main() {
            std::abs(featureA.cliffWeight-alternateRidgeSeed.cliffWeight)>1.0e-5);
     assert(std::abs(featureA.watershedWeight-alternateRidgeSeed.watershedWeight)>1.0e-5||
            std::abs(featureA.riverMask-alternateRidgeSeed.riverMask)>1.0e-5);
+    // Lake features are sparse: a fixed arbitrary coordinate may lie outside
+    // lakes for both seeds. Alternate-seed lake variation is covered by the
+    // basin-wide hydrology tests rather than asserting a local change here.
 
     // Seeded mesa site selection stays continuous as a query crosses a cell
     // boundary; no tile-local or query-order state is used.

@@ -210,6 +210,34 @@ void assertWaterBoundaryHasMatchingEdges(
     }
 }
 
+void assertOptionalEffectMeshIsWellFormed(const world::CpuMesh& mesh) {
+    assert(mesh.indices.size()%3U==0U);
+    for(const auto index:mesh.indices)assert(index<mesh.vertices.size());
+    for(const auto& vertex:mesh.vertices) {
+        assert(std::isfinite(vertex.position.x));
+        assert(std::isfinite(vertex.position.y));
+        assert(std::isfinite(vertex.position.z));
+        assert(std::isfinite(vertex.normal.x));
+        assert(std::isfinite(vertex.normal.y));
+        assert(std::isfinite(vertex.normal.z));
+        assert(std::isfinite(vertex.color.r));
+        assert(std::isfinite(vertex.color.g));
+        assert(std::isfinite(vertex.color.b));
+    }
+}
+
+void assertOptionalBankBoundaryEdgesArePaired(
+    const world::CpuMesh& banks,double centerX,double centerZ,double radius
+) {
+    const auto segments=waterBoundarySegmentCounts(banks,centerX,centerZ,radius);
+    // Bank masks need not cross every selected seam, but any clipped bank edge
+    // that does cross one must be reproduced exactly by both adjacent LODs.
+    for(const auto& [segment,occurrences]:segments) {
+        (void)segment;
+        assert(occurrences==2U);
+    }
+}
+
 struct WaterAnchor {
     double x{};
     double z{};
@@ -258,7 +286,13 @@ int main() {
 
     const auto& terrain = backdrop.mesh();
     const auto& water = backdrop.waterMesh();
+    const auto& banks = backdrop.bankMesh();
+    const auto& rapids = backdrop.rapidsMesh();
+    const auto& waterfalls = backdrop.waterfallsMesh();
     const auto& horizon = backdrop.horizonMesh();
+    assertOptionalEffectMeshIsWellFormed(banks);
+    assertOptionalEffectMeshIsWellFormed(rapids);
+    assertOptionalEffectMeshIsWellFormed(waterfalls);
 
     // 64×64 near patch + four 64×18 mid strips + four 64×16 far strips.
     // Each quad contributes two flat-shaded triangles with duplicated vertices.
@@ -390,6 +424,11 @@ int main() {
         assertTerrainBoundaryIsShared(waterSeamBackdrop.mesh(), centerX, centerZ, 450.0);
         assertWaterBoundaryHasMatchingEdges(
             waterSeamBackdrop.waterMesh(), centerX, centerZ, radius);
+        assertOptionalEffectMeshIsWellFormed(waterSeamBackdrop.bankMesh());
+        assertOptionalEffectMeshIsWellFormed(waterSeamBackdrop.rapidsMesh());
+        assertOptionalEffectMeshIsWellFormed(waterSeamBackdrop.waterfallsMesh());
+        assertOptionalBankBoundaryEdgesArePaired(
+            waterSeamBackdrop.bankMesh(),centerX,centerZ,radius);
     }
 
     // Rebuild only after crossing the movement threshold; seeded sampling and

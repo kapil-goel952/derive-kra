@@ -508,7 +508,7 @@ LandformSample sampleLandformAt(
         mesaWeight,mesaRimWeight,mesaBenchWeight,
         canyonWeight,cliffWeight,watershedWeight,riverBankWeight,
         riverSourceWeight,riverOutletWeight,riverMask,lakeBasinWeight,
-        lakeMask,lakeOutletWeight,lakeFillHeight,
+        lakeMask,riverNetwork.lakeRimWeight,lakeOutletWeight,lakeFillHeight,
         outletFillHeight,riverNetwork.lakeOutletElevation*amplitude,biome,kind
     };
 }
