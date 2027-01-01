@@ -15,6 +15,8 @@ enum class LandformKind : std::uint8_t {
     Valley,
     Plateau,
     Mesa,
+    Canyon,
+    Cliff,
     Dunes,
     Basin,
     MountainPass
@@ -42,6 +44,9 @@ struct LandformSample {
     double mesaWeight{};
     double mesaRimWeight{};
     double mesaBenchWeight{};
+    // Incised canyon floor and steep paired cliff-wall masks.
+    double canyonWeight{};
+    double cliffWeight{};
     double riverMask{};
     double lakeMask{};
     BiomeId biome{BiomeId::Desert};

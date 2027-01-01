@@ -361,6 +361,21 @@ LandformSample sampleLandformAt(
     // Lakes occupy broad, lowland basins. A water surface remains above the
     // carved basin floor so later rendering can draw water without inventing
     // a second, disconnected terrain height calculation.
+    // A second, independently warped scalar field creates long canyon
+    // systems. Its narrow zero bands form the canyon floor; adjacent bands
+    // become steep cliff walls. Absolute-coordinate noise keeps streamed
+    // tiles continuous and avoids storing any canyon geometry.
+    const double canyonNoise=sampleFractalNoise2D(
+        x*0.00031+z*0.000075,z*0.00027-x*0.00011,
+        seed^0x5a827999U,4);
+    const double canyonWeight=std::clamp(
+        (1.0-smoothstep(0.010,0.075,std::abs(canyonNoise)))*
+        (0.42+mountainRegion*0.58),0.0,1.0);
+    const double cliffWeight=std::clamp(
+        smoothstep(0.070,0.105,std::abs(canyonNoise))*
+        (1.0-smoothstep(0.135,0.205,std::abs(canyonNoise)))*
+        (0.35+uplandWeight*0.30+mountainRegion*0.35),0.0,1.0);
+
     const double lakeNoise=sampleFractalNoise2D(
         x*0.00021,z*0.00021,seed^0xcbbb9d5dU,3);
     const double lakeClimate=smoothstep(-0.50,0.26,moisture);
@@ -394,14 +409,20 @@ LandformSample sampleLandformAt(
         mesaRimWeight*0.018+mesaBenchWeight*0.060+
         mesaFeatures.apron*mesaAvailability*0.035;
 
+    // Deepen the canyon channel while lifting its paired walls into a
+    // pronounced escarpment. Both profiles are smooth, so no height seams
+    // appear when terrain chunks are regenerated at different LODs.
+    const double canyonShape=baseShape-canyonWeight*(0.30+uplandWeight*0.12+
+        mountainRegion*0.18)+cliffWeight*0.19;
+
     const double valleyCarve=
         valleyWeight*(0.20+foothillWeight*0.30+uplandWeight*0.06)+
         valleyCorridorWeight*(0.06+mountainRegion*0.08)+
         mountainPassWeight*(0.18+ridgeWeight*0.12);
     const double riverCarve=riverMask*0.16;
     const double lakeCarve=lakeMask*0.24;
-    const double baseHeight=baseShape*amplitude;
-    const double height=(baseShape-valleyCarve-riverCarve-lakeCarve)*amplitude;
+    const double baseHeight=canyonShape*amplitude;
+    const double height=(canyonShape-valleyCarve-riverCarve-lakeCarve)*amplitude;
     const double waterSurface=baseHeight-
         amplitude*(lakeMask>riverMask?0.105:0.065);
 
@@ -410,6 +431,8 @@ LandformSample sampleLandformAt(
     else if(lakeMask>0.52)kind=LandformKind::Basin;
     else if(valleyCorridorWeight>0.42||valleyWeight>0.55)
         kind=LandformKind::Valley;
+    else if(canyonWeight>0.52)kind=LandformKind::Canyon;
+    else if(cliffWeight>0.48)kind=LandformKind::Cliff;
     else if(mountainWeight>0.30)kind=LandformKind::MountainRange;
     else if(mesaWeight>0.58)kind=LandformKind::Mesa;
     else if(plateauWeight>0.58)kind=LandformKind::Plateau;
@@ -422,7 +445,7 @@ LandformSample sampleLandformAt(
         mountainWeight,ridgeWeight,foothillWeight,valleyCorridorWeight,
         mountainPassWeight,valleyWeight,plateauWeight,plateauRimWeight,
         mesaWeight,mesaRimWeight,mesaBenchWeight,
-        riverMask,lakeMask,biome,kind
+        canyonWeight,cliffWeight,riverMask,lakeMask,biome,kind
     };
 }
 

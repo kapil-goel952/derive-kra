@@ -164,7 +164,8 @@ int main() {
     int ridgeSamples=0,foothillSamples=0;
     int valleyCorridorSamples=0,mountainPassSamples=0,mountainPassKinds=0;
     int mesaSamples=0,mesaRimSamples=0,mesaBenchSamples=0,plateauRimSamples=0;
-    int mesaKinds=0;
+    int mesaKinds=0,canyonSamples=0,cliffSamples=0;
+    int canyonKinds=0,cliffKinds=0;
     double regionalMinimum=1.0e9,regionalMaximum=-1.0e9;
     double macroMinimum=1.0e9,macroMaximum=-1.0e9;
     for(double z=-12000.0;z<=12000.0;z+=600.0) {
@@ -193,6 +194,12 @@ int main() {
             assert(sample.mesaWeight>=0.0&&sample.mesaWeight<=1.0);
             assert(sample.mesaRimWeight>=0.0&&sample.mesaRimWeight<=1.0);
             assert(sample.mesaBenchWeight>=0.0&&sample.mesaBenchWeight<=1.0);
+            assert(sample.canyonWeight>=0.0&&sample.canyonWeight<=1.0);
+            assert(sample.cliffWeight>=0.0&&sample.cliffWeight<=1.0);
+            canyonSamples+=sample.canyonWeight>0.30?1:0;
+            cliffSamples+=sample.cliffWeight>0.30?1:0;
+            canyonKinds+=sample.landform==world::LandformKind::Canyon?1:0;
+            cliffKinds+=sample.landform==world::LandformKind::Cliff?1:0;
             mesaSamples+=sample.mesaWeight>0.30?1:0;
             mesaRimSamples+=sample.mesaRimWeight>0.24?1:0;
             mesaBenchSamples+=sample.mesaBenchWeight>0.24?1:0;
@@ -217,6 +224,8 @@ int main() {
     assert(rivers>0&&lakes>0);
     assert(mesaSamples>0&&mesaRimSamples>0&&mesaBenchSamples>0);
     assert(plateauRimSamples>0&&mesaKinds>0);
+    assert(canyonSamples>0&&cliffSamples>0);
+    assert(canyonKinds>0&&cliffKinds>0);
     assert(ridgeSamples>0&&foothillSamples>ridgeSamples);
     assert(valleyCorridorSamples>0&&mountainPassSamples>0&&mountainPassKinds>0);
     // The regional envelope must contain both broad lowlands and uplands
@@ -396,6 +405,8 @@ int main() {
     assert(std::abs(featureA.mesaWeight-featureB.mesaWeight)<1.0e-12);
     assert(std::abs(featureA.mesaRimWeight-featureB.mesaRimWeight)<1.0e-12);
     assert(std::abs(featureA.mesaBenchWeight-featureB.mesaBenchWeight)<1.0e-12);
+    assert(std::abs(featureA.canyonWeight-featureB.canyonWeight)<1.0e-12);
+    assert(std::abs(featureA.cliffWeight-featureB.cliffWeight)<1.0e-12);
     const auto alternateRidgeSeed=world::sampleLandformAt(
         1234.5,-6789.0,48.0,seed+1U);
     assert(std::abs(featureA.ridgeWeight-alternateRidgeSeed.ridgeWeight)>1.0e-5||
@@ -406,6 +417,8 @@ int main() {
                     alternateRidgeSeed.mountainPassWeight)>1.0e-5);
     assert(std::abs(featureA.mesaWeight-alternateRidgeSeed.mesaWeight)>1.0e-5||
            std::abs(featureA.mesaRimWeight-alternateRidgeSeed.mesaRimWeight)>1.0e-5);
+    assert(std::abs(featureA.canyonWeight-alternateRidgeSeed.canyonWeight)>1.0e-5||
+           std::abs(featureA.cliffWeight-alternateRidgeSeed.cliffWeight)>1.0e-5);
 
     // Seeded mesa site selection stays continuous as a query crosses a cell
     // boundary; no tile-local or query-order state is used.
@@ -419,6 +432,19 @@ int main() {
                     mesaAfterBoundary.mesaRimWeight)<0.002);
     assert(std::abs(mesaBeforeBoundary.height-
                     mesaAfterBoundary.height)<0.02);
+
+    // Canyon and cliff fields must remain continuous across world-space
+    // sample boundaries and produce a measurable canyon-to-wall relief.
+    const auto canyonBeforeBoundary=world::sampleLandformAt(
+        9800.0-0.01,-4321.0,world::kWorldTerrainAmplitude,seed);
+    const auto canyonAfterBoundary=world::sampleLandformAt(
+        9800.0+0.01,-4321.0,world::kWorldTerrainAmplitude,seed);
+    assert(std::abs(canyonBeforeBoundary.canyonWeight-
+                    canyonAfterBoundary.canyonWeight)<0.002);
+    assert(std::abs(canyonBeforeBoundary.cliffWeight-
+                    canyonAfterBoundary.cliffWeight)<0.002);
+    assert(std::abs(canyonBeforeBoundary.height-
+                    canyonAfterBoundary.height)<0.02);
 
     // The nearest-site pair must remain continuous when moving through a
     // lattice-cell boundary in either coordinate direction.
