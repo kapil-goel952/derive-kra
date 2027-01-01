@@ -363,18 +363,19 @@ LandformSample sampleLandformAt(
         sampleConnectedRiverNetwork(worldX,worldZ,seed);
     const double lakeBasinWeight=riverNetwork.basinWeight;
     const double lakeMask=riverNetwork.lakeMask;
-    const double lakeOutletWeight=riverNetwork.lakeOutletWeight*riverClimate;
+    const double lakeOutletWeight=riverNetwork.lakeOutletWeight;
     const double watershedWeight=std::clamp(
         std::max(riverNetwork.watershedWeight,lakeBasinWeight*0.60)*
             (0.45+riverClimate*0.55),0.0,1.0);
     const double riverMask=std::clamp(
-        riverNetwork.channelWeight*riverClimate,0.0,1.0);
+        std::max(riverNetwork.channelWeight*riverClimate,
+                 riverNetwork.lakeOutletWeight),0.0,1.0);
     const double riverBankWeight=std::clamp(
-        std::max(riverNetwork.bankWeight,riverNetwork.lakeBankWeight)*
-            riverClimate,0.0,1.0);
+        std::max(riverNetwork.bankWeight*riverClimate,
+                 riverNetwork.lakeBankWeight),0.0,1.0);
     const double riverSourceWeight=riverNetwork.sourceWeight*riverClimate;
     const double riverOutletWeight=std::max(
-        riverNetwork.outletWeight,riverNetwork.lakeOutletWeight)*riverClimate;
+        riverNetwork.outletWeight*riverClimate,riverNetwork.lakeOutletWeight);
 
     // A separately seeded, warped field creates long canyon systems. Its
     // narrow zero bands form the canyon floor; adjacent bands become steep
