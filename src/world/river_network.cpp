@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 
 namespace racing::world {
 namespace {
@@ -235,13 +236,11 @@ LakeBasinSample sampleLakeBasinAt(
        biomeAtWorldPosition(centre.worldX,centre.worldZ,seed)==BiomeId::Mountain)
         return {};
 
-    double lowestNeighbour=std::numeric_limits<double>::max();
     for(int dz=-1;dz<=1;++dz) {
         for(int dx=-1;dx<=1;++dx) {
             if(dx==0&&dz==0)continue;
             const Node neighbour=makeNode(cellX+dx,cellZ+dz,seed);
             if(neighbour.elevation<=centre.elevation+1.0e-6)return {};
-            lowestNeighbour=std::min(lowestNeighbour,neighbour.elevation);
         }
     }
 
