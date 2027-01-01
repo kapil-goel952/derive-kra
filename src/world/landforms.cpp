@@ -453,11 +453,11 @@ LandformSample sampleLandformAt(
     const double outletFillHeight=
         riverNetwork.lakeOutletFillLevel*amplitude;
     double waterSurface=lakeMask>0.01?lakeFillHeight:riverWaterSurface;
-    if(lakeOutletWeight>0.01) {
-        waterSurface=std::lerp(
-            outletFillHeight,riverWaterSurface,
-            riverNetwork.lakeOutletProgress);
-    }
+    const double outletWaterSurface=std::lerp(
+        outletFillHeight,riverWaterSurface,
+        riverNetwork.lakeOutletProgress);
+    waterSurface=std::lerp(
+        waterSurface,outletWaterSurface,lakeOutletWeight);
 
     LandformKind kind=LandformKind::Plains;
     if(mountainPassWeight>0.46)kind=LandformKind::MountainPass;
