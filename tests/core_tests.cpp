@@ -263,6 +263,10 @@ int main() {
     assert(std::abs(featureA.height-featureB.height)<1.0e-12);
     assert(std::abs(featureA.ridgeWeight-featureB.ridgeWeight)<1.0e-12);
     assert(std::abs(featureA.foothillWeight-featureB.foothillWeight)<1.0e-12);
+    const auto alternateRidgeSeed=world::sampleLandformAt(
+        1234.5,-6789.0,48.0,seed+1U);
+    assert(std::abs(featureA.ridgeWeight-alternateRidgeSeed.ridgeWeight)>1.0e-5||
+           std::abs(featureA.foothillWeight-alternateRidgeSeed.foothillWeight)>1.0e-5);
     assert(featureA.landform==featureB.landform);
 
     const auto biomeA=world::biomeAtWorldPosition(400,-700,seed);
