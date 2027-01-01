@@ -364,13 +364,17 @@ LandformSample sampleLandformAt(
     const ConnectedRiverSample riverNetwork=
         sampleConnectedRiverNetwork(worldX,worldZ,seed);
     const double watershedWeight=std::clamp(
-        riverNetwork.watershedWeight*(0.45+riverClimate*0.55),0.0,1.0);
+        std::max(riverNetwork.watershedWeight,lakeBasinWeight*0.60)*
+            (0.45+riverClimate*0.55),0.0,1.0);
     const double riverMask=std::clamp(
-        riverNetwork.channelWeight*riverClimate,0.0,1.0);
+        std::max(riverNetwork.channelWeight,lakeBasin.outletWeight)*
+            riverClimate,0.0,1.0);
     const double riverBankWeight=std::clamp(
-        riverNetwork.bankWeight*riverClimate,0.0,1.0);
+        std::max(riverNetwork.bankWeight,lakeBasin.bankWeight)*
+            riverClimate,0.0,1.0);
     const double riverSourceWeight=riverNetwork.sourceWeight*riverClimate;
-    const double riverOutletWeight=riverNetwork.outletWeight*riverClimate;
+    const double riverOutletWeight=std::max(
+        riverNetwork.outletWeight,lakeBasin.outletWeight)*riverClimate;
 
     // Lakes occupy broad lowland basins. Their water surface is derived from
     // the final carved terrain height below, so the water cannot be buried by
@@ -390,12 +394,11 @@ LandformSample sampleLandformAt(
         (1.0-smoothstep(0.135,0.205,std::abs(canyonNoise)))*
         (0.35+uplandWeight*0.30+mountainRegion*0.35),0.0,1.0);
 
-    const double lakeNoise=sampleFractalNoise2D(
-        x*0.00021,z*0.00021,seed^0xcbbb9d5dU,3);
-    const double lakeClimate=smoothstep(-0.50,0.26,moisture);
-    const double lakeMask=std::clamp(
-        smoothstep(0.56,0.78,lakeNoise)*
-        (1.0-mountainRegion*0.72)*lakeClimate,0.0,1.0);
+    const LakeBasinSample lakeBasin=
+        sampleLakeBasinAt(worldX,worldZ,seed);
+    const double lakeBasinWeight=lakeBasin.basinWeight;
+    const double lakeMask=lakeBasin.lakeMask;
+    const double lakeOutletWeight=lakeBasin.outletWeight*riverClimate;
 
     const double duneU=x*0.00155+z*0.00034;
     const double duneV=z*0.00072-x*0.00016;
@@ -435,13 +438,29 @@ LandformSample sampleLandformAt(
         mountainPassWeight*(0.18+ridgeWeight*0.12);
     const double riverCarve=riverMask*0.19;
     const double bankShoulder=riverBankWeight*0.018;
-    const double lakeCarve=lakeMask*0.24;
-    const double baseHeight=canyonShape*amplitude;
-    const double height=(canyonShape-valleyCarve-riverCarve-lakeCarve+
-        bankShoulder)*amplitude;
-    // Water stays a small, mask-scaled distance above the final channel floor.
-    const double waterSurface=height+
-        amplitude*std::max(riverMask*0.035,lakeMask*0.045);
+    const double preLakeShape=canyonShape-valleyCarve-riverCarve+bankShoulder;
+
+    // A filled basin has one stable spill elevation across its water surface.
+    // Carve a shallow bowl beneath that plane, then retain a subtle outer rim
+    // so the shoreline reads as a contained landform rather than a noise mask.
+    const double lakeFloorTarget=lakeBasin.fillLevel-
+        lakeBasin.depth*lakeBasin.floorProfile;
+    const double lakeFloor=std::min(preLakeShape,lakeFloorTarget);
+    const double basinShape=preLakeShape+
+        (lakeFloor-preLakeShape)*lakeBasinWeight+
+        lakeBasin.rimWeight*0.018;
+    const double height=basinShape*amplitude;
+
+    // Lake interiors stay level at the basin's fill elevation. Along the
+    // outlet polyline the surface gradually drops into the downstream river.
+    const double riverWaterSurface=height+
+        amplitude*std::max(riverMask*0.035,0.0);
+    const double lakeFillHeight=lakeBasin.fillLevel*amplitude;
+    double waterSurface=lakeMask>0.01?lakeFillHeight:riverWaterSurface;
+    if(lakeOutletWeight>0.01) {
+        waterSurface=std::lerp(
+            lakeFillHeight,riverWaterSurface,lakeBasin.outletProgress);
+    }
 
     LandformKind kind=LandformKind::Plains;
     if(mountainPassWeight>0.46)kind=LandformKind::MountainPass;
@@ -463,7 +482,8 @@ LandformSample sampleLandformAt(
         mountainPassWeight,valleyWeight,plateauWeight,plateauRimWeight,
         mesaWeight,mesaRimWeight,mesaBenchWeight,
         canyonWeight,cliffWeight,watershedWeight,riverBankWeight,
-        riverSourceWeight,riverOutletWeight,riverMask,lakeMask,biome,kind
+        riverSourceWeight,riverOutletWeight,riverMask,lakeBasinWeight,
+        lakeMask,lakeOutletWeight,lakeFillHeight,biome,kind
     };
 }
 
