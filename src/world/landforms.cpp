@@ -442,20 +442,50 @@ LandformSample sampleLandformAt(
     const double basinShape=preLakeShape+
         (lakeFloor-preLakeShape)*lakeBasinWeight+
         riverNetwork.lakeRimWeight*0.018;
-    const double height=basinShape*amplitude;
 
-    // Lake interiors use a single basin fill elevation. The outlet edge starts
-    // at that same level and gradually descends into its connected river.
+    // The graph's spill level is an approximate terrain potential. Local
+    // landforms can sit above that potential, so explicitly keep the ground
+    // below the flat lake plane anywhere the water mask is active. The cap
+    // fades in before the shoreline is rendered; it cannot leave a submerged
+    // water polygon or a sharp cut at the visible water boundary.
+    const double lakeCarveCoverage=smoothstep(0.04,0.12,lakeMask);
+    const double lakeLevelFloor=std::min(
+        basinShape,riverNetwork.lakeFillLevel-0.003);
+    double finalShape=std::lerp(
+        basinShape,lakeLevelFloor,lakeCarveCoverage);
+
+    // The overflow channel uses a separate downhill plane from the spill
+    // saddle to the lower outlet node. Continue carving its bed beneath that
+    // sloping surface so the outlet cannot disappear inside local terrain.
+    const double outletCarveCoverage=smoothstep(0.04,0.12,lakeOutletWeight);
+    const double outletTargetShape=std::lerp(
+        riverNetwork.lakeOutletFillLevel,
+        riverNetwork.lakeOutletElevation,
+        riverNetwork.lakeOutletProgress)-0.003;
+    const double outletFloor=std::min(finalShape,outletTargetShape);
+    finalShape=std::lerp(finalShape,outletFloor,outletCarveCoverage);
+    const double height=finalShape*amplitude;
+
+    // Lake interiors use a single basin fill elevation. Along the spill path,
+    // water descends toward the lower outlet node before joining the river.
     const double riverWaterSurface=height+amplitude*riverMask*0.035;
     const double lakeFillHeight=riverNetwork.lakeFillLevel*amplitude;
     const double outletFillHeight=
         riverNetwork.lakeOutletFillLevel*amplitude;
+    const double outletEndHeight=
+        riverNetwork.lakeOutletElevation*amplitude;
     double waterSurface=lakeMask>0.01?lakeFillHeight:riverWaterSurface;
     const double outletWaterSurface=std::lerp(
-        outletFillHeight,riverWaterSurface,
+        outletFillHeight,outletEndHeight,
         riverNetwork.lakeOutletProgress);
     waterSurface=std::lerp(
         waterSurface,outletWaterSurface,lakeOutletWeight);
+
+    // A final geometric clearance check protects the water mesh at the
+    // transition between the lake plane, outlet ramp and downstream channel.
+    if(std::max(riverMask,lakeMask)>0.12) {
+        waterSurface=std::max(waterSurface,height+amplitude*0.001);
+    }
 
     LandformKind kind=LandformKind::Plains;
     if(mountainPassWeight>0.46)kind=LandformKind::MountainPass;
