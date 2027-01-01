@@ -53,26 +53,11 @@ struct Node {
     const double x=(static_cast<double>(cellX)+0.5+jitterX)*kCellSpacing;
     const double z=(static_cast<double>(cellZ)+0.5+jitterZ)*kCellSpacing;
 
-    // Reuse the same coordinate warp and broad-to-local terrain layers as
-    // sampleLandformAt. River and lake graph nodes therefore share one
-    // deterministic elevation potential rather than routing on an unrelated
-    // noise field.
-    const double warpedX=x+sampleFractalNoise2D(
-        x*0.00013,z*0.00013,seed^0x4f1bbcdcU,2)*520.0;
-    const double warpedZ=z+sampleFractalNoise2D(
-        x*0.00013+23.1,z*0.00013-17.4,seed^0x7f4a7c15U,2)*520.0;
-    const double regional=sampleFractalNoise2D(
-        warpedX*0.000055,warpedZ*0.000055,seed^0x6a09e667U,3);
-    const double continental=sampleFractalNoise2D(
-        warpedX*0.00016,warpedZ*0.00016,seed^0x243f6a88U,4);
-    const double broadHills=sampleFractalNoise2D(
-        warpedX*0.00053,warpedZ*0.00053,seed^0x85a308d3U,3);
-    const double localHills=sampleFractalNoise2D(
-        warpedX*0.00145,warpedZ*0.00145,seed^0x03707344U,2);
-    const double fine=sampleFractalNoise2D(
-        warpedX*0.0062,warpedZ*0.0062,seed^0xa54ff53aU,2);
-    const double elevation=regional*0.92+continental*0.52+
-        broadHills*0.34+localHills*0.14+fine*0.03;
+    // The regional field is the shared macro-elevation potential used by
+    // every river edge. A strictly lower neighbour defines each downstream
+    // link, keeping the graph acyclic and deterministic.
+    const double elevation=sampleFractalNoise2D(
+        x*0.000055,z*0.000055,seed^0x6a09e667U,3);
     return {cellX,cellZ,x,z,elevation};
 }
 
@@ -87,6 +72,24 @@ struct Node {
             lengthSquared,0.0,1.0):0.0;
     return std::hypot(x-(start.worldX+dx*t),z-(start.worldZ+dz*t));
 }
+struct SegmentProjection {
+    double distance{};
+    double amount{};
+    double length{};
+};
+
+[[nodiscard]] SegmentProjection projectToSegment(
+    double x,double z,double ax,double az,double bx,double bz
+) noexcept {
+    const double dx=bx-ax;
+    const double dz=bz-az;
+    const double lengthSquared=dx*dx+dz*dz;
+    const double length=std::sqrt(lengthSquared);
+    const double amount=lengthSquared>1.0e-9
+        ?std::clamp(((x-ax)*dx+(z-az)*dz)/lengthSquared,0.0,1.0):0.0;
+    return {std::hypot(x-(ax+dx*amount),z-(az+dz*amount)),amount,length};
+}
+
 } // namespace
 
 ConnectedRiverSample sampleConnectedRiverNetwork(
@@ -167,6 +170,83 @@ ConnectedRiverSample sampleConnectedRiverNetwork(
                 result.sourceWeight=std::max(result.sourceWeight,
                     1.0-smoothstep(25.0,155.0,sourceDistance));
             }
+
+            // A low node with a broad higher rim and an existing downhill
+            // edge is a natural open-basin candidate. Its fill plane is
+            // bounded by the lowest rim saddle; its outlet reuses this exact
+            // directed river edge, so the water body and stream cannot gap.
+            int higherNeighbours=0;
+            double spillElevation=std::numeric_limits<double>::max();
+            for(int oz=-1;oz<=1;++oz) {
+                for(int ox=-1;ox<=1;++ox) {
+                    if(ox==0&&oz==0)continue;
+                    const Node& neighbour=nodes[index(dx+ox,dz+oz)];
+                    if(neighbour.elevation>start.elevation+0.004) {
+                        ++higherNeighbours;
+                        spillElevation=std::min(
+                            spillElevation,neighbour.elevation);
+                    }
+                }
+            }
+            if(higherNeighbours>=5&&
+               spillElevation>start.elevation+0.012) {
+                const auto basinHash=cellHash(
+                    start.x,start.z,seed^0xb492b66fU);
+                const double radius=220.0+
+                    unitHash(basinHash^0x2f6e2b1U)*80.0;
+                const double centreDistance=std::hypot(
+                    x-start.worldX,z-start.worldZ);
+                const double directionX=end.worldX-start.worldX;
+                const double directionZ=end.worldZ-start.worldZ;
+                const double directionLength=std::max(
+                    std::hypot(directionX,directionZ),1.0e-6);
+                const double shoreX=start.worldX+
+                    directionX/directionLength*radius*0.80;
+                const double shoreZ=start.worldZ+
+                    directionZ/directionLength*radius*0.80;
+                const auto outletProjection=projectToSegment(
+                    x,z,shoreX,shoreZ,end.worldX,end.worldZ);
+                if(centreDistance<=radius*1.30||
+                   outletProjection.distance<=64.0) {
+                    const double moisture=sampleFractalNoise2D(
+                        start.worldX*0.00049,start.worldZ*0.00049,
+                        seed^0x68bc21ebU,3);
+                    const double lakeClimate=smoothstep(-0.50,0.26,moisture);
+                    if(lakeClimate>=0.30&&
+                       biomeAtWorldPosition(start.worldX,start.worldZ,seed)!=
+                           BiomeId::Mountain) {
+                        const double normalizedRadius=centreDistance/radius;
+                        const double basinWeight=1.0-smoothstep(
+                            0.82,1.30,normalizedRadius);
+                        const double lakeMask=lakeClimate*
+                            (1.0-smoothstep(0.72,0.98,normalizedRadius));
+                        if(lakeMask>result.lakeMask) {
+                            const double depth=std::clamp(
+                                spillElevation-start.elevation,0.025,0.085);
+                            result.basinWeight=basinWeight;
+                            result.lakeMask=lakeMask;
+                            result.lakeRimWeight=
+                                smoothstep(0.92,1.08,normalizedRadius)*
+                                (1.0-smoothstep(1.08,1.28,normalizedRadius));
+                            result.lakeFillLevel=start.elevation+depth;
+                            result.lakeDepth=depth;
+                            result.lakeFloorProfile=0.22+0.78*
+                                (1.0-normalizedRadius*normalizedRadius);
+                        }
+                        const double outletWeight=1.0-smoothstep(
+                            18.0,64.0,outletProjection.distance);
+                        if(outletWeight>result.lakeOutletWeight) {
+                            result.lakeOutletWeight=outletWeight;
+                            result.lakeOutletProgress=outletProjection.amount;
+                            result.lakeBankWeight=
+                                smoothstep(42.0,95.0,outletProjection.distance)*
+                                (1.0-smoothstep(170.0,290.0,
+                                    outletProjection.distance));
+                            result.lakeOutletElevation=end.elevation;
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -184,150 +264,6 @@ ConnectedRiverSample sampleConnectedRiverNetwork(
             (1.0-smoothstep(180.0,330.0,nearestDistance)),0.0,1.0);
     }
     return result;
-}
-
-namespace {
-struct SegmentProjection {
-    double distance{};
-    double amount{};
-    double length{};
-};
-
-[[nodiscard]] SegmentProjection projectToSegment(
-    double x,double z,double ax,double az,double bx,double bz
-) noexcept {
-    const double dx=bx-ax;
-    const double dz=bz-az;
-    const double lengthSquared=dx*dx+dz*dz;
-    const double length=std::sqrt(lengthSquared);
-    const double amount=lengthSquared>1.0e-9
-        ?std::clamp(((x-ax)*dx+(z-az)*dz)/lengthSquared,0.0,1.0):0.0;
-    return {std::hypot(x-(ax+dx*amount),z-(az+dz*amount)),amount,length};
-}
-} // namespace
-
-LakeBasinSample sampleLakeBasinAt(
-    double worldX,double worldZ,std::uint32_t seed
-) noexcept {
-    // Keep the basin lattice aligned with the river graph so the selected
-    // outlet's final segment is an ordinary downstream river edge.
-    const double warpX=sampleFractalNoise2D(
-        worldX*0.00012,worldZ*0.00012,seed^0x1f83d9abU,2)*190.0;
-    const double warpZ=sampleFractalNoise2D(
-        worldX*0.00012+13.7,worldZ*0.00012-21.4,
-        seed^0x5be0cd19U,2)*190.0;
-    const double x=worldX+warpX;
-    const double z=worldZ+warpZ;
-    const auto cellX=static_cast<std::int64_t>(std::floor(x/kCellSpacing));
-    const auto cellZ=static_cast<std::int64_t>(std::floor(z/kCellSpacing));
-    const Node centre=makeNode(cellX,cellZ,seed);
-    const auto hash=cellHash(cellX,cellZ,seed^0xb492b66fU);
-    const double radius=220.0+unitHash(hash^0x2f6e2b1U)*80.0;
-    const double radialDistance=std::hypot(x-centre.worldX,z-centre.worldZ);
-    if(radialDistance>radius*1.30)return {};
-
-    // Only genuine local lows in moist, non-mountain regions become lakes.
-    // The lowest viable neighbouring saddle defines the water fill elevation.
-    const double moisture=sampleFractalNoise2D(
-        centre.worldX*0.00049,centre.worldZ*0.00049,
-        seed^0x68bc21ebU,3);
-    const double climate=smoothstep(-0.50,0.26,moisture);
-    if(climate<0.24||
-       biomeAtWorldPosition(centre.worldX,centre.worldZ,seed)==BiomeId::Mountain)
-        return {};
-
-    for(int dz=-1;dz<=1;++dz) {
-        for(int dx=-1;dx<=1;++dx) {
-            if(dx==0&&dz==0)continue;
-            const Node neighbour=makeNode(cellX+dx,cellZ+dz,seed);
-            if(neighbour.elevation<=centre.elevation+1.0e-6)return {};
-        }
-    }
-
-    Node spillNode{};
-    Node outletNode{};
-    double fillLevel=std::numeric_limits<double>::max();
-    for(int dz=-1;dz<=1;++dz) {
-        for(int dx=-1;dx<=1;++dx) {
-            if(dx==0&&dz==0)continue;
-            const Node spill=makeNode(cellX+dx,cellZ+dz,seed);
-            const Node outlet=makeNode(cellX+dx*2,cellZ+dz*2,seed);
-            // The outlet must descend beyond the rim saddle. Prefer the
-            // lowest available sill, which is the basin's deterministic fill
-            // level and fixes the direction of its overflow channel.
-            if(outlet.elevation>=spill.elevation-0.004)continue;
-            if(spill.elevation<fillLevel) {
-                fillLevel=spill.elevation;
-                spillNode=spill;
-                outletNode=outlet;
-            }
-        }
-    }
-    if(fillLevel==std::numeric_limits<double>::max())return {};
-
-    // Continue from the outer outlet node along its lowest downstream edge.
-    // This is the same edge selected by sampleConnectedRiverNetwork.
-    Node downstream=outletNode;
-    for(int dz=-1;dz<=1;++dz) {
-        for(int dx=-1;dx<=1;++dx) {
-            if(dx==0&&dz==0)continue;
-            const Node candidate=makeNode(
-                outletNode.x+dx,outletNode.z+dz,seed);
-            if(candidate.elevation<downstream.elevation)downstream=candidate;
-        }
-    }
-    if(downstream.x==outletNode.x&&downstream.z==outletNode.z)return {};
-
-    const double prominence=fillLevel-centre.elevation;
-    if(prominence<0.012)return {};
-
-    const double dx=spillNode.worldX-centre.worldX;
-    const double dz=spillNode.worldZ-centre.worldZ;
-    const double directionLength=std::max(std::hypot(dx,dz),1.0e-6);
-    const double shoreX=centre.worldX+dx/directionLength*radius*0.80;
-    const double shoreZ=centre.worldZ+dz/directionLength*radius*0.80;
-
-    // The outlet is a three-segment route: basin shore to spill saddle,
-    // saddle to lower outlet node, then onto that node's normal river edge.
-    const auto first=projectToSegment(
-        x,z,shoreX,shoreZ,spillNode.worldX,spillNode.worldZ);
-    const auto second=projectToSegment(
-        x,z,spillNode.worldX,spillNode.worldZ,outletNode.worldX,outletNode.worldZ);
-    const auto third=projectToSegment(
-        x,z,outletNode.worldX,outletNode.worldZ,
-        downstream.worldX,downstream.worldZ);
-    const double cumulativeSecond=first.length+second.length;
-    const double totalLength=std::max(
-        cumulativeSecond+third.length,1.0e-6);
-    double outletDistance=first.distance;
-    double outletProgress=first.amount*first.length/totalLength;
-    if(second.distance<outletDistance) {
-        outletDistance=second.distance;
-        outletProgress=(first.length+second.amount*second.length)/totalLength;
-    }
-    if(third.distance<outletDistance) {
-        outletDistance=third.distance;
-        outletProgress=(cumulativeSecond+third.amount*third.length)/totalLength;
-    }
-
-    const double normalizedRadius=radialDistance/radius;
-    const double basinWeight=1.0-smoothstep(0.82,1.30,normalizedRadius);
-    const double lakeMask=climate*
-        (1.0-smoothstep(0.72,0.98,normalizedRadius));
-    const double rimWeight=smoothstep(0.92,1.08,normalizedRadius)*
-        (1.0-smoothstep(1.08,1.28,normalizedRadius));
-    const double outletWeight=1.0-smoothstep(18.0,64.0,outletDistance);
-    const double bankWeight=smoothstep(42.0,95.0,outletDistance)*
-        (1.0-smoothstep(170.0,290.0,outletDistance));
-    const double depth=std::clamp(prominence*0.70,0.022,0.075);
-    const double floorProfile=0.22+0.78*
-        (1.0-normalizedRadius*normalizedRadius);
-
-    return {
-        basinWeight,lakeMask,rimWeight,fillLevel,depth,floorProfile,
-        outletWeight,std::clamp(outletProgress,0.0,1.0),bankWeight,
-        downstream.elevation
-    };
 }
 
 } // namespace racing::world
