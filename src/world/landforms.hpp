@@ -57,6 +57,8 @@ struct LandformSample {
     double lakeMask{};
     double lakeOutletWeight{};
     double lakeFillLevel{};
+    double lakeOutletFillLevel{};
+    double lakeOutletElevation{};
     BiomeId biome{BiomeId::Desert};
     LandformKind landform{LandformKind::Plains};
 };
