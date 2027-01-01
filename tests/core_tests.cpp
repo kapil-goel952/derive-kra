@@ -11,6 +11,8 @@
 #include <cassert>
 #include <cmath>
 #include <iostream>
+#include <queue>
+#include <vector>
 
 using namespace racing;
 
@@ -158,6 +160,7 @@ int main() {
     // formations and hydrology fields, not just a gently varying height.
     int mountainRegions=0,plateaus=0,valleys=0,rivers=0,lakes=0;
     int regionalUplands=0,regionalLowlands=0;
+    int ridgeSamples=0,foothillSamples=0;
     double regionalMinimum=1.0e9,regionalMaximum=-1.0e9;
     double macroMinimum=1.0e9,macroMaximum=-1.0e9;
     for(double z=-12000.0;z<=12000.0;z+=600.0) {
@@ -170,6 +173,11 @@ int main() {
             assert(sample.uplandWeight>=0.0&&sample.uplandWeight<=1.0);
             assert(sample.lowlandWeight>=0.0&&sample.lowlandWeight<=1.0);
             assert(sample.mountainWeight>=0.0&&sample.mountainWeight<=1.0);
+            assert(sample.ridgeWeight>=0.0&&sample.ridgeWeight<=1.0);
+            assert(sample.foothillWeight>=0.0&&sample.foothillWeight<=1.0);
+            assert(sample.foothillWeight+1.0e-9>=sample.ridgeWeight);
+            ridgeSamples+=sample.ridgeWeight>0.30?1:0;
+            foothillSamples+=sample.foothillWeight>0.30?1:0;
             assert(sample.valleyWeight>=0.0&&sample.valleyWeight<=1.0);
             assert(sample.plateauWeight>=0.0&&sample.plateauWeight<=1.0);
             assert(sample.riverMask>=0.0&&sample.riverMask<=1.0);
@@ -189,14 +197,72 @@ int main() {
     }
     assert(mountainRegions>0&&plateaus>0&&valleys>0);
     assert(rivers>0&&lakes>0);
+    assert(ridgeSamples>0&&foothillSamples>ridgeSamples);
     // The regional envelope must contain both broad lowlands and uplands
     // across the sampled 24 km world window, independently of hill detail.
     assert(regionalUplands>0&&regionalLowlands>0);
     assert(regionalMaximum-regionalMinimum>0.45);
     assert(macroMaximum-macroMinimum>70.0);
+
+    // A denser deterministic sample verifies the ridge field forms extended
+    // connected spine segments rather than only isolated high points.
+    constexpr int ridgeGridSize=81;
+    constexpr double ridgeGridSpacing=300.0;
+    std::vector<std::uint8_t> ridgeGrid(
+        static_cast<std::size_t>(ridgeGridSize*ridgeGridSize),0U);
+    int totalRidgeCells=0;
+    for(int row=0;row<ridgeGridSize;++row) {
+        for(int column=0;column<ridgeGridSize;++column) {
+            const double x=-12000.0+static_cast<double>(column)*ridgeGridSpacing;
+            const double z=-12000.0+static_cast<double>(row)*ridgeGridSpacing;
+            const auto sample=world::sampleLandformAt(
+                x,z,world::kWorldTerrainAmplitude,seed);
+            if(sample.ridgeWeight>0.22) {
+                ridgeGrid[static_cast<std::size_t>(row*ridgeGridSize+column)]=1U;
+                ++totalRidgeCells;
+            }
+        }
+    }
+    assert(totalRidgeCells>0);
+    std::vector<std::uint8_t> visited(ridgeGrid.size(),0U);
+    std::size_t largestRidgeComponent=0U;
+    for(int row=0;row<ridgeGridSize;++row) {
+        for(int column=0;column<ridgeGridSize;++column) {
+            const auto start=static_cast<std::size_t>(row*ridgeGridSize+column);
+            if(ridgeGrid[start]==0U||visited[start]!=0U)continue;
+            std::queue<std::pair<int,int>> pending;
+            pending.push({column,row});
+            visited[start]=1U;
+            std::size_t componentSize=0U;
+            while(!pending.empty()) {
+                const auto [currentX,currentZ]=pending.front();
+                pending.pop();
+                ++componentSize;
+                for(int dz=-1;dz<=1;++dz) {
+                    for(int dx=-1;dx<=1;++dx) {
+                        if(dx==0&&dz==0)continue;
+                        const int nextX=currentX+dx;
+                        const int nextZ=currentZ+dz;
+                        if(nextX<0||nextX>=ridgeGridSize||
+                           nextZ<0||nextZ>=ridgeGridSize)continue;
+                        const auto next=static_cast<std::size_t>(
+                            nextZ*ridgeGridSize+nextX);
+                        if(ridgeGrid[next]==0U||visited[next]!=0U)continue;
+                        visited[next]=1U;
+                        pending.push({nextX,nextZ});
+                    }
+                }
+            }
+            largestRidgeComponent=std::max(largestRidgeComponent,componentSize);
+        }
+    }
+    assert(largestRidgeComponent>=12U);
+
     const auto featureA=world::sampleLandformAt(1234.5,-6789.0,48.0,seed);
     const auto featureB=world::sampleLandformAt(1234.5,-6789.0,48.0,seed);
     assert(std::abs(featureA.height-featureB.height)<1.0e-12);
+    assert(std::abs(featureA.ridgeWeight-featureB.ridgeWeight)<1.0e-12);
+    assert(std::abs(featureA.foothillWeight-featureB.foothillWeight)<1.0e-12);
     assert(featureA.landform==featureB.landform);
 
     const auto biomeA=world::biomeAtWorldPosition(400,-700,seed);
