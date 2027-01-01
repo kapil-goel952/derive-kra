@@ -163,6 +163,8 @@ int main() {
     int regionalUplands=0,regionalLowlands=0;
     int ridgeSamples=0,foothillSamples=0;
     int valleyCorridorSamples=0,mountainPassSamples=0,mountainPassKinds=0;
+    int mesaSamples=0,mesaRimSamples=0,mesaBenchSamples=0,plateauRimSamples=0;
+    int mesaKinds=0;
     double regionalMinimum=1.0e9,regionalMaximum=-1.0e9;
     double macroMinimum=1.0e9,macroMaximum=-1.0e9;
     for(double z=-12000.0;z<=12000.0;z+=600.0) {
@@ -187,6 +189,15 @@ int main() {
             valleyCorridorSamples+=sample.valleyCorridorWeight>0.30?1:0;
             assert(sample.valleyWeight>=0.0&&sample.valleyWeight<=1.0);
             assert(sample.plateauWeight>=0.0&&sample.plateauWeight<=1.0);
+            assert(sample.plateauRimWeight>=0.0&&sample.plateauRimWeight<=1.0);
+            assert(sample.mesaWeight>=0.0&&sample.mesaWeight<=1.0);
+            assert(sample.mesaRimWeight>=0.0&&sample.mesaRimWeight<=1.0);
+            assert(sample.mesaBenchWeight>=0.0&&sample.mesaBenchWeight<=1.0);
+            mesaSamples+=sample.mesaWeight>0.30?1:0;
+            mesaRimSamples+=sample.mesaRimWeight>0.24?1:0;
+            mesaBenchSamples+=sample.mesaBenchWeight>0.24?1:0;
+            plateauRimSamples+=sample.plateauRimWeight>0.24?1:0;
+            mesaKinds+=sample.landform==world::LandformKind::Mesa?1:0;
             assert(sample.riverMask>=0.0&&sample.riverMask<=1.0);
             assert(sample.lakeMask>=0.0&&sample.lakeMask<=1.0);
             regionalUplands+=sample.uplandWeight>0.25?1:0;
@@ -204,6 +215,8 @@ int main() {
     }
     assert(mountainRegions>0&&plateaus>0&&valleys>0);
     assert(rivers>0&&lakes>0);
+    assert(mesaSamples>0&&mesaRimSamples>0&&mesaBenchSamples>0);
+    assert(plateauRimSamples>0&&mesaKinds>0);
     assert(ridgeSamples>0&&foothillSamples>ridgeSamples);
     assert(valleyCorridorSamples>0&&mountainPassSamples>0&&mountainPassKinds>0);
     // The regional envelope must contain both broad lowlands and uplands
@@ -311,6 +324,66 @@ int main() {
     }
     assert(foundValleyCrossSection);
 
+    // Broad plateau caps should be locally level, while their rim transitions
+    // to lower terrain over a short, continuous escarpment.
+    bool foundFlatPlateauCap=false;
+    constexpr std::array<std::pair<double,double>,4> plateauTopOffsets{{
+        {180.0,0.0},{-180.0,0.0},{0.0,180.0},{0.0,-180.0}
+    }};
+    for(int row=0;row<ridgeGridSize&&!foundFlatPlateauCap;++row) {
+        for(int column=0;column<ridgeGridSize&&!foundFlatPlateauCap;++column) {
+            const double x=-12000.0+static_cast<double>(column)*ridgeGridSpacing;
+            const double z=-12000.0+static_cast<double>(row)*ridgeGridSpacing;
+            const auto centre=world::sampleLandformAt(
+                x,z,world::kWorldTerrainAmplitude,seed);
+            if(centre.plateauWeight<0.86)continue;
+            double localMinimum=centre.height;
+            double localMaximum=centre.height;
+            bool remainsOnCap=true;
+            for(const auto& offset:plateauTopOffsets) {
+                const auto nearby=world::sampleLandformAt(
+                    x+offset.first,z+offset.second,
+                    world::kWorldTerrainAmplitude,seed);
+                remainsOnCap=remainsOnCap&&nearby.plateauWeight>0.78;
+                localMinimum=std::min(localMinimum,nearby.height);
+                localMaximum=std::max(localMaximum,nearby.height);
+            }
+            if(remainsOnCap&&localMaximum-localMinimum<
+                   world::kWorldTerrainAmplitude*0.06) {
+                foundFlatPlateauCap=true;
+            }
+        }
+    }
+    assert(foundFlatPlateauCap);
+
+    // A mesa cap must stand above its nearby apron, with a measurable drop
+    // across the escarpment rather than behaving like an ordinary rounded hill.
+    bool foundMesaEscarpment=false;
+    constexpr std::array<std::pair<double,double>,4> mesaEdgeOffsets{{
+        {3600.0,0.0},{-3600.0,0.0},{0.0,3600.0},{0.0,-3600.0}
+    }};
+    for(int row=0;row<ridgeGridSize&&!foundMesaEscarpment;++row) {
+        for(int column=0;column<ridgeGridSize&&!foundMesaEscarpment;++column) {
+            const double x=-12000.0+static_cast<double>(column)*ridgeGridSpacing;
+            const double z=-12000.0+static_cast<double>(row)*ridgeGridSpacing;
+            const auto centre=world::sampleLandformAt(
+                x,z,world::kWorldTerrainAmplitude,seed);
+            if(centre.mesaWeight<0.78)continue;
+            for(const auto& offset:mesaEdgeOffsets) {
+                const auto shoulder=world::sampleLandformAt(
+                    x+offset.first,z+offset.second,
+                    world::kWorldTerrainAmplitude,seed);
+                if(shoulder.mesaWeight<centre.mesaWeight-0.35 &&
+                   centre.height>shoulder.height+
+                       world::kWorldTerrainAmplitude*0.06) {
+                    foundMesaEscarpment=true;
+                    break;
+                }
+            }
+        }
+    }
+    assert(foundMesaEscarpment);
+
     const auto featureA=world::sampleLandformAt(1234.5,-6789.0,48.0,seed);
     const auto featureB=world::sampleLandformAt(1234.5,-6789.0,48.0,seed);
     assert(std::abs(featureA.height-featureB.height)<1.0e-12);
@@ -318,6 +391,11 @@ int main() {
     assert(std::abs(featureA.foothillWeight-featureB.foothillWeight)<1.0e-12);
     assert(std::abs(featureA.valleyCorridorWeight-featureB.valleyCorridorWeight)<1.0e-12);
     assert(std::abs(featureA.mountainPassWeight-featureB.mountainPassWeight)<1.0e-12);
+    assert(std::abs(featureA.plateauWeight-featureB.plateauWeight)<1.0e-12);
+    assert(std::abs(featureA.plateauRimWeight-featureB.plateauRimWeight)<1.0e-12);
+    assert(std::abs(featureA.mesaWeight-featureB.mesaWeight)<1.0e-12);
+    assert(std::abs(featureA.mesaRimWeight-featureB.mesaRimWeight)<1.0e-12);
+    assert(std::abs(featureA.mesaBenchWeight-featureB.mesaBenchWeight)<1.0e-12);
     const auto alternateRidgeSeed=world::sampleLandformAt(
         1234.5,-6789.0,48.0,seed+1U);
     assert(std::abs(featureA.ridgeWeight-alternateRidgeSeed.ridgeWeight)>1.0e-5||
@@ -326,6 +404,21 @@ int main() {
                     alternateRidgeSeed.valleyCorridorWeight)>1.0e-5||
            std::abs(featureA.mountainPassWeight-
                     alternateRidgeSeed.mountainPassWeight)>1.0e-5);
+    assert(std::abs(featureA.mesaWeight-alternateRidgeSeed.mesaWeight)>1.0e-5||
+           std::abs(featureA.mesaRimWeight-alternateRidgeSeed.mesaRimWeight)>1.0e-5);
+
+    // Seeded mesa site selection stays continuous as a query crosses a cell
+    // boundary; no tile-local or query-order state is used.
+    const auto mesaBeforeBoundary=world::sampleLandformAt(
+        9800.0-0.01,1234.5,48.0,seed);
+    const auto mesaAfterBoundary=world::sampleLandformAt(
+        9800.0+0.01,1234.5,48.0,seed);
+    assert(std::abs(mesaBeforeBoundary.mesaWeight-
+                    mesaAfterBoundary.mesaWeight)<0.002);
+    assert(std::abs(mesaBeforeBoundary.mesaRimWeight-
+                    mesaAfterBoundary.mesaRimWeight)<0.002);
+    assert(std::abs(mesaBeforeBoundary.height-
+                    mesaAfterBoundary.height)<0.02);
 
     // The nearest-site pair must remain continuous when moving through a
     // lattice-cell boundary in either coordinate direction.
