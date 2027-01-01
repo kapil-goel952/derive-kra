@@ -376,13 +376,10 @@ LandformSample sampleLandformAt(
     const double riverOutletWeight=std::max(
         riverNetwork.outletWeight,riverNetwork.lakeOutletWeight)*riverClimate;
 
-    // Lakes occupy broad lowland basins. Their water surface is derived from
-    // the final carved terrain height below, so the water cannot be buried by
-    // the river/valley carve or float independently of the channel floor.
-    // A second, independently warped scalar field creates long canyon
-    // systems. Its narrow zero bands form the canyon floor; adjacent bands
-    // become steep cliff walls. Absolute-coordinate noise keeps streamed
-    // tiles continuous and avoids storing any canyon geometry.
+    // A separately seeded, warped field creates long canyon systems. Its
+    // narrow zero bands form the canyon floor; adjacent bands become steep
+    // cliff walls. Absolute-coordinate noise keeps streamed tiles continuous
+    // and avoids storing any canyon geometry.
     const double canyonNoise=sampleFractalNoise2D(
         x*0.00031+z*0.000075,z*0.00027-x*0.00011,
         seed^0x5a827999U,4);
