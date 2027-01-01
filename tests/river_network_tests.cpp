@@ -1,5 +1,6 @@
 #include "world/river_network.hpp"
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstdint>
