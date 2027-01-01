@@ -6,7 +6,6 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
-#include <limits>
 
 namespace racing::world {
 namespace {
@@ -53,48 +52,12 @@ struct Node {
     const double x=(static_cast<double>(cellX)+0.5+jitterX)*kCellSpacing;
     const double z=(static_cast<double>(cellZ)+0.5+jitterZ)*kCellSpacing;
 
-    // This potential uses the same broad-to-local frequency range as the
-    // terrain's regional, continental and hill fields. It is sampled at graph
-    // nodes, not per frame, and strictly decreases along every flow edge.
-    const double regional=sampleFractalNoise2D(
-        x*0.000055,z*0.000055,seed^0x6a09e667U,3);
-    const double continental=sampleFractalNoise2D(
-        x*0.00016,z*0.00016,seed^0x243f6a88U,4);
-    const double hills=sampleFractalNoise2D(
-        x*0.00053,z*0.00053,seed^0x85a308d3U,3);
-    const double detail=sampleFractalNoise2D(
-        x*0.00145,z*0.00145,seed^0x03707344U,2);
-    const double warp=sampleFractalNoise2D(
-        x*0.00011,z*0.00011,seed^0x510e527fU,2);
-    return {cellX,cellZ,x,z,regional*0.92+continental*0.52+
-        hills*0.34+detail*0.14+warp*0.08};
-}
-
-[[nodiscard]] Node downstream(const Node& node,std::uint32_t seed) noexcept {
-    Node lowest=node;
-    for(int dz=-1;dz<=1;++dz) {
-        for(int dx=-1;dx<=1;++dx) {
-            if(dx==0&&dz==0)continue;
-            const Node candidate=makeNode(node.x+dx,node.z+dz,seed);
-            if(candidate.elevation<lowest.elevation)lowest=candidate;
-        }
-    }
-    return lowest;
-}
-
-[[nodiscard]] int upstreamCount(
-    const Node& node,std::uint32_t seed
-) noexcept {
-    int count=0;
-    for(int dz=-1;dz<=1;++dz) {
-        for(int dx=-1;dx<=1;++dx) {
-            if(dx==0&&dz==0)continue;
-            const Node neighbour=makeNode(node.x+dx,node.z+dz,seed);
-            const Node target=downstream(neighbour,seed);
-            if(target.x==node.x&&target.z==node.z)++count;
-        }
-    }
-    return count;
+    // The drainage potential follows the terrain's broad regional-to-hill
+    // frequency range. A node's downstream link is always strictly lower,
+    // making the directed graph acyclic and its tributaries truly connected.
+    const double elevation=sampleFractalNoise2D(
+        x*0.00013,z*0.00013,seed^0x6a09e667U,3);
+    return {cellX,cellZ,x,z,elevation};
 }
 
 [[nodiscard]] double segmentDistance(
@@ -113,8 +76,8 @@ struct Node {
 ConnectedRiverSample sampleConnectedRiverNetwork(
     double worldX,double worldZ,std::uint32_t seed
 ) noexcept {
-    // A gentle coordinate warp bends the lattice without changing node
-    // identity; node endpoints remain globally shared by adjacent queries.
+    // The coordinate warp bends the visible network, while graph node
+    // positions remain absolute and shared across every terrain tile.
     const double warpX=sampleFractalNoise2D(
         worldX*0.00012,worldZ*0.00012,seed^0x1f83d9abU,2)*190.0;
     const double warpZ=sampleFractalNoise2D(
@@ -125,47 +88,76 @@ ConnectedRiverSample sampleConnectedRiverNetwork(
     const auto baseX=static_cast<std::int64_t>(std::floor(x/kCellSpacing));
     const auto baseZ=static_cast<std::int64_t>(std::floor(z/kCellSpacing));
 
-    ConnectedRiverSample result{};
-    double nearestDistance=std::numeric_limits<double>::max();
-    double nearestAccumulation=0.0;
-    double nearestSource=0.0;
-    double nearestOutlet=0.0;
+    // Cache the 5x5 node neighbourhood once. The central 3x3 nodes own the
+    // segments queried here; their complete 8-neighbour downhill choices and
+    // immediate tributary counts are available without a global height map.
+    std::array<Node,25> nodes{};
+    const auto index=[](int dx,int dz) noexcept {
+        return static_cast<std::size_t>((dz+2)*5+(dx+2));
+    };
     for(int dz=-2;dz<=2;++dz) {
         for(int dx=-2;dx<=2;++dx) {
-            const Node start=makeNode(baseX+dx,baseZ+dz,seed);
-            const Node end=downstream(start,seed);
+            nodes[index(dx,dz)]=makeNode(baseX+dx,baseZ+dz,seed);
+        }
+    }
+    const auto downstream=[&](int dx,int dz) noexcept {
+        Node lowest=nodes[index(dx,dz)];
+        for(int oz=-1;oz<=1;++oz) {
+            for(int ox=-1;ox<=1;++ox) {
+                if(ox==0&&oz==0)continue;
+                const Node& candidate=nodes[index(dx+ox,dz+oz)];
+                if(candidate.elevation<lowest.elevation)lowest=candidate;
+            }
+        }
+        return lowest;
+    };
+
+    ConnectedRiverSample result{};
+    double nearestDistance=1.0e9;
+    double nearestAccumulation=0.0;
+    for(int dz=-1;dz<=1;++dz) {
+        for(int dx=-1;dx<=1;++dx) {
+            const Node& start=nodes[index(dx,dz)];
+            const Node end=downstream(dx,dz);
+            int incoming=0;
+            for(int oz=-1;oz<=1;++oz) {
+                for(int ox=-1;ox<=1;++ox) {
+                    if(ox==0&&oz==0)continue;
+                    const int neighbourX=dx+ox;
+                    const int neighbourZ=dz+oz;
+                    const Node neighbourTarget=downstream(neighbourX,neighbourZ);
+                    if(neighbourTarget.x==start.x&&neighbourTarget.z==start.z)
+                        ++incoming;
+                }
+            }
+
             if(end.x==start.x&&end.z==start.z) {
                 const double distance=std::hypot(x-start.worldX,z-start.worldZ);
-                if(distance<170.0) {
-                    result.outletWeight=std::max(
-                        result.outletWeight,1.0-smoothstep(35.0,170.0,distance));
-                }
+                result.outletWeight=std::max(
+                    result.outletWeight,1.0-smoothstep(35.0,190.0,distance));
                 continue;
             }
 
-            const int incoming=upstreamCount(start,seed);
             const double distance=segmentDistance(x,z,start,end);
-            const double width=19.0+static_cast<double>(incoming)*15.0;
-            const double channel=1.0-smoothstep(width,width+58.0,distance);
-            if(channel>0.0&&distance<nearestDistance) {
+            if(distance<nearestDistance) {
                 nearestDistance=distance;
                 nearestAccumulation=static_cast<double>(incoming);
             }
-
             if(incoming==0) {
-                const double sourceDistance=std::hypot(x-start.worldX,z-start.worldZ);
-                nearestSource=std::max(nearestSource,
-                    1.0-smoothstep(25.0,145.0,sourceDistance));
+                const double sourceDistance=std::hypot(
+                    x-start.worldX,z-start.worldZ);
+                result.sourceWeight=std::max(result.sourceWeight,
+                    1.0-smoothstep(25.0,155.0,sourceDistance));
             }
         }
     }
 
-    if(nearestDistance<std::numeric_limits<double>::max()) {
+    if(nearestDistance<1.0e8) {
+        const double width=19.0+nearestAccumulation*15.0;
         const double accumulationFactor=std::clamp(
             0.48+nearestAccumulation*0.18,0.48,1.0);
         result.channelWeight=std::clamp(
-            (1.0-smoothstep(19.0+nearestAccumulation*15.0,
-                77.0+nearestAccumulation*15.0,nearestDistance))*
+            (1.0-smoothstep(width,width+58.0,nearestDistance))*
             accumulationFactor,0.0,1.0);
         result.watershedWeight=std::clamp(
             1.0-smoothstep(115.0,620.0,nearestDistance),0.0,1.0);
@@ -173,7 +165,6 @@ ConnectedRiverSample sampleConnectedRiverNetwork(
             smoothstep(45.0,105.0,nearestDistance)*
             (1.0-smoothstep(180.0,330.0,nearestDistance)),0.0,1.0);
     }
-    result.sourceWeight=nearestSource;
     return result;
 }
 
