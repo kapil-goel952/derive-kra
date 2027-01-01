@@ -52,11 +52,12 @@ struct Node {
     const double x=(static_cast<double>(cellX)+0.5+jitterX)*kCellSpacing;
     const double z=(static_cast<double>(cellZ)+0.5+jitterZ)*kCellSpacing;
 
-    // The drainage potential follows the terrain's broad regional-to-hill
-    // frequency range. A node's downstream link is always strictly lower,
-    // making the directed graph acyclic and its tributaries truly connected.
+    // Use the exact seeded regional-elevation field that contributes to the
+    // terrain heightfield. The graph follows this broad terrain gradient;
+    // each downstream link is strictly lower, so tributaries remain connected
+    // and the directed graph cannot contain cycles.
     const double elevation=sampleFractalNoise2D(
-        x*0.00013,z*0.00013,seed^0x6a09e667U,3);
+        x*0.000055,z*0.000055,seed^0x6a09e667U,3);
     return {cellX,cellZ,x,z,elevation};
 }
 
