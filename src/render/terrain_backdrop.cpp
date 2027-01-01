@@ -251,7 +251,7 @@ void appendWaterFlowEffects(
     if(slope<0.035)return;
 
     const double flowLength=std::max(
-        1.0,std::hypot(uAxis.x,uAxis.y)+std::hypot(vAxis.x,vAxis.y))*0.5;
+        1.0,(std::hypot(uAxis.x,uAxis.y)+std::hypot(vAxis.x,vAxis.y))*0.5);
     const glm::dvec2 flow(-gradientX/slope,-gradientZ/slope);
     const glm::dvec2 across(flow.y,-flow.x);
     const glm::dvec2 center=(p00+p10+p01+p11)*0.25;
