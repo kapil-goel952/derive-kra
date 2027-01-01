@@ -169,8 +169,8 @@ int main() {
     int watershedSamples=0,riverBankSamples=0;
     double regionalMinimum=1.0e9,regionalMaximum=-1.0e9;
     double macroMinimum=1.0e9,macroMaximum=-1.0e9;
-    for(double z=-12000.0;z<=12000.0;z+=600.0) {
-        for(double x=-12000.0;x<=12000.0;x+=600.0) {
+    for(double z=-12000.0;z<=12000.0;z+=180.0) {
+        for(double x=-12000.0;x<=12000.0;x+=180.0) {
             const auto sample=world::sampleLandformAt(
                 x,z,world::kWorldTerrainAmplitude,seed);
             assert(std::isfinite(sample.height));
