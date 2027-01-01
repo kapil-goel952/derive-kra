@@ -53,7 +53,10 @@ struct LandformSample {
     double riverSourceWeight{};
     double riverOutletWeight{};
     double riverMask{};
+    double lakeBasinWeight{};
     double lakeMask{};
+    double lakeOutletWeight{};
+    double lakeFillLevel{};
     BiomeId biome{BiomeId::Desert};
     LandformKind landform{LandformKind::Plains};
 };
