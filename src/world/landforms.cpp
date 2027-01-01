@@ -30,6 +30,16 @@ LandformSample sampleLandformAt(
     const double z=worldZ+warpZ;
 
     const BiomeId biome=biomeAtWorldPosition(worldX,worldZ,seed);
+    // Regional elevation is deliberately much broader than the existing
+    // hill fields. Its first octave spans roughly 18 km; the two higher
+    // octaves soften transitions without turning the field into local noise.
+    // Because it is sampled in absolute world coordinates, tile rebuilds and
+    // the distant horizon share one continuous regional height envelope.
+    const double regionalElevation=sampleFractalNoise2D(
+        x*0.000055,z*0.000055,seed^0x6a09e667U,3);
+    const double uplandWeight=smoothstep(0.05,0.52,regionalElevation);
+    const double lowlandWeight=1.0-smoothstep(-0.52,-0.05,regionalElevation);
+
     const double continental=sampleFractalNoise2D(
         x*0.00016,z*0.00016,seed^0x243f6a88U,4);
     const double broadHills=sampleFractalNoise2D(
@@ -43,14 +53,20 @@ LandformSample sampleLandformAt(
     // field creates connected spines instead of isolated conical hill peaks.
     const double mountainRegionNoise=sampleFractalNoise2D(
         x*0.00017,z*0.00017,seed^0x1f83d9abU,3);
-    const double mountainRegion=smoothstep(-0.13,0.40,mountainRegionNoise);
+    const double mountainBelt=smoothstep(-0.13,0.40,mountainRegionNoise);
+    // Broad lowlands soften mountain coverage; uplands support larger
+    // mountain masses. This modulation keeps mountain placement coherent
+    // with the regional height field without making hard region borders.
+    const double mountainRegion=mountainBelt*
+        (0.78+uplandWeight*0.32)*(1.0-lowlandWeight*0.18);
     const double ridgeNoise=sampleFractalNoise2D(
         x*0.00076+z*0.00022,z*0.00029-x*0.00010,
         seed^0x5be0cd19U,4);
     const double ridgeStrength=ridged(ridgeNoise);
     const double mountainWeight=mountainRegion*
         smoothstep(0.16,0.52,ridgeStrength);
-    const double mountainMass=mountainRegion*(0.24+ridgeStrength*2.55);
+    const double mountainMass=mountainRegion*
+        (0.24+ridgeStrength*2.45)*(0.88+uplandWeight*0.24);
 
     // Flat-topped highlands with a relatively narrow erosion boundary read as
     // plateaus and mesas. They are suppressed where major mountain belts form.
@@ -58,7 +74,8 @@ LandformSample sampleLandformAt(
         x*0.00019,z*0.00019,seed^0x510e527fU,3);
     const double plateauWeight=smoothstep(0.25,0.43,plateauNoise)*
         (1.0-mountainRegion*0.78);
-    const double plateauTop=0.88+continental*0.055+localHills*0.025;
+    const double plateauTop=0.86+regionalElevation*0.13+
+        continental*0.045+localHills*0.025;
 
     // A broad warped drainage field creates winding valley corridors. The
     // narrower channel mask is re-used by the hydrology pass for river meshes.
@@ -94,11 +111,13 @@ LandformSample sampleLandformAt(
     const double duneShape=duneNoise*0.34+(1.0-std::abs(duneNoise))*0.25;
 
     const double baseShape=
-        continental*0.68+broadHills*0.42+localHills*0.16+fine*0.035+
+        regionalElevation*0.92+continental*0.52+broadHills*0.34+
+        localHills*0.14+fine*0.03+
         mountainMass+plateauWeight*plateauTop+
         (biome==BiomeId::Desert?duneShape*0.70:0.0);
 
-    const double valleyCarve=valleyWeight*(0.22+mountainRegion*0.50);
+    const double valleyCarve=valleyWeight*
+        (0.20+mountainRegion*0.46+uplandWeight*0.06);
     const double riverCarve=riverMask*0.16;
     const double lakeCarve=lakeMask*0.24;
     const double baseHeight=baseShape*amplitude;
@@ -116,8 +135,8 @@ LandformSample sampleLandformAt(
         kind=LandformKind::RollingHills;
 
     return {
-        height,waterSurface,mountainWeight,valleyWeight,plateauWeight,
-        riverMask,lakeMask,biome,kind
+        height,regionalElevation,uplandWeight,lowlandWeight,waterSurface,
+        mountainWeight,valleyWeight,plateauWeight,riverMask,lakeMask,biome,kind
     };
 }
 
