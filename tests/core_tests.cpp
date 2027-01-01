@@ -286,7 +286,7 @@ int main() {
     // A corridor should have a cross-sectional falloff: at least one nearby
     // perpendicular sample is lower-weighted than its centreline sample.
     bool foundValleyCrossSection=false;
-    constexpr std::array<glm::dvec2,4> crossSectionOffsets{{
+    constexpr std::array<std::pair<double,double>,4> crossSectionOffsets{{
         {1600.0,0.0},{-1600.0,0.0},{0.0,1600.0},{0.0,-1600.0}
     }};
     for(int row=0;row<ridgeGridSize&&!foundValleyCrossSection;++row) {
@@ -298,7 +298,7 @@ int main() {
             if(centre.valleyCorridorWeight<0.72)continue;
             for(const auto& offset:crossSectionOffsets) {
                 const auto shoulder=world::sampleLandformAt(
-                    x+offset.x,z+offset.y,world::kWorldTerrainAmplitude,seed);
+                    x+offset.first,z+offset.second,world::kWorldTerrainAmplitude,seed);
                 if(shoulder.valleyCorridorWeight<
                        centre.valleyCorridorWeight-0.24 &&
                    shoulder.height>centre.height+
