@@ -1,4 +1,5 @@
 name: Native C++20 validation
+# Step 7 is validated against its Step 6 base on Windows and Linux.
 
 on:
   push:
