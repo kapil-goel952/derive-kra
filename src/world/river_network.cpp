@@ -189,7 +189,8 @@ ConnectedRiverSample sampleConnectedRiverNetwork(
                                 continue;
                             if(std::max(std::abs(outerX-spillX),
                                         std::abs(outerZ-spillZ))>1)continue;
-                            const Node& candidate=nodes[index(outerX,outerZ)];
+                            const Node candidate=makeNode(
+                                start.x+outerX,start.z+outerZ,seed);
                             if(candidate.elevation>=spill.elevation-0.008)continue;
                             const Node next=lowestNeighbour(candidate,seed);
                             if(next.x==candidate.x&&next.z==candidate.z)continue;
