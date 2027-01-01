@@ -12,6 +12,7 @@ on:
       - feat/procedural-landmass-world
       - feat/terrain-lod-seam-validation
       - feat/connected-mountain-ranges
+      - feat/valleys-and-mountain-passes
   workflow_dispatch:
 
 permissions:
