@@ -320,8 +320,7 @@ int main() {
         const bool onOuterEdge = std::abs(std::abs(vertex.position.x) - 4200.0F) < 0.001F ||
             std::abs(std::abs(vertex.position.z) - 4200.0F) < 0.001F;
         if (onOuterEdge) {
-            const auto biome = world::biomeAtWorldPosition(vertex.position.x, vertex.position.z, seed);
-            const auto& sky = world::biomeDefinition(biome).palette.skyBottom;
+            const auto& sky = world::biomeDefinition(world::BiomeId::Desert).palette.skyBottom;
             assert(glm::length(vertex.color - sky) <= 1.0e-4F);
             ++fullyFadedHorizonVertices;
         }
@@ -344,6 +343,25 @@ int main() {
         assert(glm::length(a.position - b.position) <= 1.0e-5F);
         assert(glm::length(a.color - b.color) <= 1.0e-5F);
     }
+
+
+    // Changing the player's biome must change the haze target, not introduce
+    // remote biome-coloured stripes along the far edge.
+    render::TerrainBackdrop forestBackdrop;
+    forestBackdrop.update(
+        0.0, 0.0, 0.0, world::kWorldTerrainAmplitude,
+        world::BiomeId::Forest, seed, track);
+    const auto& forestSky = world::biomeDefinition(world::BiomeId::Forest).palette.skyBottom;
+    bool checkedForestHorizonEdge = false;
+    for (const auto& vertex : forestBackdrop.horizonMesh().vertices) {
+        const bool onOuterEdge =
+            std::abs(std::abs(vertex.position.x) - 4200.0F) < 0.001F ||
+            std::abs(std::abs(vertex.position.z) - 4200.0F) < 0.001F;
+        if (!onOuterEdge) continue;
+        assert(glm::length(vertex.color - forestSky) <= 1.0e-4F);
+        checkedForestHorizonEdge = true;
+    }
+    assert(checkedForestHorizonEdge);
 
     // The LOD seams must remain coincident away from the origin too. These
     // checks cover all four edges and all 65 shared samples on each edge.
