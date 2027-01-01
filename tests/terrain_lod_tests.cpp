@@ -154,6 +154,45 @@ void assertTerrainBoundaryIsShared(
     return counts;
 }
 
+
+void assertHorizonBoundaryIsShared(
+    const world::CpuMesh& terrain, const world::CpuMesh& horizon,
+    double centerX, double centerZ, double radius
+) {
+    std::set<CoordinateKey> terrainPoints;
+    std::set<CoordinateKey> horizonPoints;
+    std::map<CoordinateKey, std::pair<float, float>> terrainHeights;
+    std::map<CoordinateKey, std::pair<float, float>> horizonHeights;
+
+    const auto collect = [&](const world::CpuMesh& mesh,
+                             std::set<CoordinateKey>& points,
+                             std::map<CoordinateKey, std::pair<float, float>>& heights) {
+        for (const auto& vertex : mesh.vertices) {
+            if (!liesOnSquareBoundary(vertex.position, centerX, centerZ, radius)) continue;
+            const auto key = coordinateKey(vertex.position.x, vertex.position.z);
+            points.insert(key);
+            auto [it, inserted] = heights.try_emplace(
+                key, std::pair<float, float>{vertex.position.y, vertex.position.y});
+            if (!inserted) {
+                it->second.first = std::min(it->second.first, vertex.position.y);
+                it->second.second = std::max(it->second.second, vertex.position.y);
+            }
+        }
+    };
+
+    collect(terrain, terrainPoints, terrainHeights);
+    collect(horizon, horizonPoints, horizonHeights);
+    for (const auto& key : expectedBoundaryPoints(centerX, centerZ, radius)) {
+        assert(terrainPoints.contains(key));
+        assert(horizonPoints.contains(key));
+        const auto& a = terrainHeights.at(key);
+        const auto& b = horizonHeights.at(key);
+        assert(std::abs(a.second - a.first) <= 1.0e-4F);
+        assert(std::abs(b.second - b.first) <= 1.0e-4F);
+        assert(std::abs(a.first - b.first) <= 1.0e-4F);
+    }
+}
+
 void assertWaterBoundaryHasMatchingEdges(
     const world::CpuMesh& water, double centerX, double centerZ, double radius
 ) {
@@ -218,6 +257,7 @@ int main() {
 
     const auto& terrain = backdrop.mesh();
     const auto& water = backdrop.waterMesh();
+    const auto& horizon = backdrop.horizonMesh();
 
     // 64×64 near patch + four 64×18 mid strips + four 64×16 far strips.
     // Each quad contributes two flat-shaded triangles with duplicated vertices.
@@ -225,6 +265,9 @@ int main() {
         (64U * 64U + 4U * 64U * 18U + 4U * 64U * 16U) * 2U;
     assert(terrain.vertices.size() == expectedTriangles * 3U);
     assert(terrain.indices.size() == expectedTriangles * 3U);
+    constexpr std::size_t expectedHorizonTriangles = 4U * 64U * 12U * 2U;
+    assert(horizon.vertices.size() == expectedHorizonTriangles * 3U);
+    assert(horizon.indices.size() == expectedHorizonTriangles * 3U);
     assert(backdrop.revision() == 1U);
 
     std::set<int> nearAxisSamples;
@@ -261,6 +304,45 @@ int main() {
         assert(std::isfinite(vertex.position.x));
         assert(std::isfinite(vertex.position.y));
         assert(std::isfinite(vertex.position.z));
+    }
+
+    std::size_t fullyFadedHorizonVertices = 0U;
+    float minimumHorizonZ = std::numeric_limits<float>::max();
+    float maximumHorizonZ = std::numeric_limits<float>::lowest();
+    for (const auto& vertex : horizon.vertices) {
+        assert(std::isfinite(vertex.position.x));
+        assert(std::isfinite(vertex.position.y));
+        assert(std::isfinite(vertex.position.z));
+        assert(std::abs(vertex.position.x) <= 4200.001F);
+        assert(std::abs(vertex.position.z) <= 4200.001F);
+        minimumHorizonZ = std::min(minimumHorizonZ, vertex.position.z);
+        maximumHorizonZ = std::max(maximumHorizonZ, vertex.position.z);
+        const bool onOuterEdge = std::abs(std::abs(vertex.position.x) - 4200.0F) < 0.001F ||
+            std::abs(std::abs(vertex.position.z) - 4200.0F) < 0.001F;
+        if (onOuterEdge) {
+            const auto biome = world::biomeAtWorldPosition(vertex.position.x, vertex.position.z, seed);
+            const auto& sky = world::biomeDefinition(biome).palette.skyBottom;
+            assert(glm::length(vertex.color - sky) <= 1.0e-4F);
+            ++fullyFadedHorizonVertices;
+        }
+    }
+    assert(fullyFadedHorizonVertices > 0U);
+    assert(minimumHorizonZ <= -4199.999F);
+    assert(maximumHorizonZ >= 4199.999F);
+    assertHorizonBoundaryIsShared(terrain, horizon, 0.0, 0.0, 900.0);
+
+    // Identical seeds and absolute coordinates must reproduce the same distant ridges.
+    render::TerrainBackdrop repeatedBackdrop;
+    repeatedBackdrop.update(
+        0.0, 0.0, 0.0, world::kWorldTerrainAmplitude,
+        world::BiomeId::Desert, seed, track);
+    const auto& repeatedHorizon = repeatedBackdrop.horizonMesh();
+    assert(repeatedHorizon.vertices.size() == horizon.vertices.size());
+    for (std::size_t index = 0; index < horizon.vertices.size(); index += 97U) {
+        const auto& a = horizon.vertices[index];
+        const auto& b = repeatedHorizon.vertices[index];
+        assert(glm::length(a.position - b.position) <= 1.0e-5F);
+        assert(glm::length(a.color - b.color) <= 1.0e-5F);
     }
 
     // The LOD seams must remain coincident away from the origin too. These
