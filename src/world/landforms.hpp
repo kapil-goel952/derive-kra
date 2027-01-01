@@ -20,6 +20,11 @@ enum class LandformKind : std::uint8_t {
 
 struct LandformSample {
     double height{};
+    // Slow regional envelope used to distinguish broad uplands from lowlands.
+    // The weights are continuous masks, not hard biome/landform boundaries.
+    double regionalElevation{};
+    double uplandWeight{};
+    double lowlandWeight{};
     double waterSurfaceHeight{};
     double mountainWeight{};
     double valleyWeight{};
