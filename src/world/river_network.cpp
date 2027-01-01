@@ -125,6 +125,8 @@ ConnectedRiverSample sampleConnectedRiverNetwork(
                     if(ox==0&&oz==0)continue;
                     const int neighbourX=dx+ox;
                     const int neighbourZ=dz+oz;
+                    if(neighbourX< -1||neighbourX>1||
+                       neighbourZ< -1||neighbourZ>1)continue;
                     const Node neighbourTarget=downstream(neighbourX,neighbourZ);
                     if(neighbourTarget.x==start.x&&neighbourTarget.z==start.z)
                         ++incoming;
