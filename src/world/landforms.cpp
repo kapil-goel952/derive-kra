@@ -356,29 +356,31 @@ LandformSample sampleLandformAt(
         worldX*0.00049,worldZ*0.00049,seed^0x68bc21ebU,3);
     const double riverClimate=smoothstep(-0.48,0.24,moisture);
 
-    // The river graph is a seeded directed drainage network. Each node flows
-    // to its lowest neighbouring terrain-potential node; tributaries therefore
-    // share exact endpoints and every path progresses toward a local outlet.
-    // The graph is evaluated in absolute coordinates, so streamed terrain
-    // patches reproduce the same channels without storing a world-sized map.
+    // River channels, basin candidates and lake outlets share one cached
+    // local drainage graph. A basin outlet is the same downstream edge used
+    // by the river mesh, so no separate spline or world-sized map is needed.
     const ConnectedRiverSample riverNetwork=
         sampleConnectedRiverNetwork(worldX,worldZ,seed);
+    const double lakeBasinWeight=riverNetwork.basinWeight;
+    const double lakeMask=riverNetwork.lakeMask;
+    const double lakeOutletWeight=riverNetwork.lakeOutletWeight;
     const double watershedWeight=std::clamp(
-        riverNetwork.watershedWeight*(0.45+riverClimate*0.55),0.0,1.0);
+        std::max(riverNetwork.watershedWeight,lakeBasinWeight*0.60)*
+            (0.45+riverClimate*0.55),0.0,1.0);
     const double riverMask=std::clamp(
-        riverNetwork.channelWeight*riverClimate,0.0,1.0);
+        std::max(riverNetwork.channelWeight*riverClimate,
+                 riverNetwork.lakeOutletWeight),0.0,1.0);
     const double riverBankWeight=std::clamp(
-        riverNetwork.bankWeight*riverClimate,0.0,1.0);
+        std::max(riverNetwork.bankWeight*riverClimate,
+                 riverNetwork.lakeBankWeight),0.0,1.0);
     const double riverSourceWeight=riverNetwork.sourceWeight*riverClimate;
-    const double riverOutletWeight=riverNetwork.outletWeight*riverClimate;
+    const double riverOutletWeight=std::max(
+        riverNetwork.outletWeight*riverClimate,riverNetwork.lakeOutletWeight);
 
-    // Lakes occupy broad lowland basins. Their water surface is derived from
-    // the final carved terrain height below, so the water cannot be buried by
-    // the river/valley carve or float independently of the channel floor.
-    // A second, independently warped scalar field creates long canyon
-    // systems. Its narrow zero bands form the canyon floor; adjacent bands
-    // become steep cliff walls. Absolute-coordinate noise keeps streamed
-    // tiles continuous and avoids storing any canyon geometry.
+    // A separately seeded, warped field creates long canyon systems. Its
+    // narrow zero bands form the canyon floor; adjacent bands become steep
+    // cliff walls. Absolute-coordinate noise keeps streamed tiles continuous
+    // and avoids storing any canyon geometry.
     const double canyonNoise=sampleFractalNoise2D(
         x*0.00031+z*0.000075,z*0.00027-x*0.00011,
         seed^0x5a827999U,4);
@@ -390,12 +392,6 @@ LandformSample sampleLandformAt(
         (1.0-smoothstep(0.135,0.205,std::abs(canyonNoise)))*
         (0.35+uplandWeight*0.30+mountainRegion*0.35),0.0,1.0);
 
-    const double lakeNoise=sampleFractalNoise2D(
-        x*0.00021,z*0.00021,seed^0xcbbb9d5dU,3);
-    const double lakeClimate=smoothstep(-0.50,0.26,moisture);
-    const double lakeMask=std::clamp(
-        smoothstep(0.56,0.78,lakeNoise)*
-        (1.0-mountainRegion*0.72)*lakeClimate,0.0,1.0);
 
     const double duneU=x*0.00155+z*0.00034;
     const double duneV=z*0.00072-x*0.00016;
@@ -435,13 +431,61 @@ LandformSample sampleLandformAt(
         mountainPassWeight*(0.18+ridgeWeight*0.12);
     const double riverCarve=riverMask*0.19;
     const double bankShoulder=riverBankWeight*0.018;
-    const double lakeCarve=lakeMask*0.24;
-    const double baseHeight=canyonShape*amplitude;
-    const double height=(canyonShape-valleyCarve-riverCarve-lakeCarve+
-        bankShoulder)*amplitude;
-    // Water stays a small, mask-scaled distance above the final channel floor.
-    const double waterSurface=height+
-        amplitude*std::max(riverMask*0.035,lakeMask*0.045);
+    const double preLakeShape=canyonShape-valleyCarve-riverCarve+bankShoulder;
+
+    // A filled basin has one stable spill elevation across its water surface.
+    // Carve a shallow bowl beneath that plane, then retain a subtle outer rim
+    // so the shoreline reads as a contained landform rather than a noise mask.
+    const double lakeFloorTarget=riverNetwork.lakeFillLevel-
+        riverNetwork.lakeDepth*riverNetwork.lakeFloorProfile;
+    const double lakeFloor=std::min(preLakeShape,lakeFloorTarget);
+    const double basinShape=preLakeShape+
+        (lakeFloor-preLakeShape)*lakeBasinWeight+
+        riverNetwork.lakeRimWeight*0.018;
+
+    // The graph's spill level is an approximate terrain potential. Local
+    // landforms can sit above that potential, so explicitly keep the ground
+    // below the flat lake plane anywhere the water mask is active. The cap
+    // fades in before the shoreline is rendered; it cannot leave a submerged
+    // water polygon or a sharp cut at the visible water boundary.
+    const double lakeCarveCoverage=smoothstep(0.04,0.12,lakeMask);
+    const double lakeLevelFloor=std::min(
+        basinShape,riverNetwork.lakeFillLevel-0.003);
+    double finalShape=std::lerp(
+        basinShape,lakeLevelFloor,lakeCarveCoverage);
+
+    // The overflow channel uses a separate downhill plane from the spill
+    // saddle to the lower outlet node. Continue carving its bed beneath that
+    // sloping surface so the outlet cannot disappear inside local terrain.
+    const double outletCarveCoverage=smoothstep(0.04,0.12,lakeOutletWeight);
+    const double outletTargetShape=std::lerp(
+        riverNetwork.lakeOutletFillLevel,
+        riverNetwork.lakeOutletElevation,
+        riverNetwork.lakeOutletProgress)-0.003;
+    const double outletFloor=std::min(finalShape,outletTargetShape);
+    finalShape=std::lerp(finalShape,outletFloor,outletCarveCoverage);
+    const double height=finalShape*amplitude;
+
+    // Lake interiors use a single basin fill elevation. Along the spill path,
+    // water descends toward the lower outlet node before joining the river.
+    const double riverWaterSurface=height+amplitude*riverMask*0.035;
+    const double lakeFillHeight=riverNetwork.lakeFillLevel*amplitude;
+    const double outletFillHeight=
+        riverNetwork.lakeOutletFillLevel*amplitude;
+    const double outletEndHeight=
+        riverNetwork.lakeOutletElevation*amplitude;
+    double waterSurface=lakeMask>0.01?lakeFillHeight:riverWaterSurface;
+    const double outletWaterSurface=std::lerp(
+        outletFillHeight,outletEndHeight,
+        riverNetwork.lakeOutletProgress);
+    waterSurface=std::lerp(
+        waterSurface,outletWaterSurface,lakeOutletWeight);
+
+    // A final geometric clearance check protects the water mesh at the
+    // transition between the lake plane, outlet ramp and downstream channel.
+    if(std::max(riverMask,lakeMask)>0.12) {
+        waterSurface=std::max(waterSurface,height+amplitude*0.001);
+    }
 
     LandformKind kind=LandformKind::Plains;
     if(mountainPassWeight>0.46)kind=LandformKind::MountainPass;
@@ -463,7 +507,9 @@ LandformSample sampleLandformAt(
         mountainPassWeight,valleyWeight,plateauWeight,plateauRimWeight,
         mesaWeight,mesaRimWeight,mesaBenchWeight,
         canyonWeight,cliffWeight,watershedWeight,riverBankWeight,
-        riverSourceWeight,riverOutletWeight,riverMask,lakeMask,biome,kind
+        riverSourceWeight,riverOutletWeight,riverMask,lakeBasinWeight,
+        lakeMask,lakeOutletWeight,lakeFillHeight,
+        outletFillHeight,riverNetwork.lakeOutletElevation*amplitude,biome,kind
     };
 }
 

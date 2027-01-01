@@ -169,8 +169,8 @@ int main() {
     int watershedSamples=0,riverBankSamples=0;
     double regionalMinimum=1.0e9,regionalMaximum=-1.0e9;
     double macroMinimum=1.0e9,macroMaximum=-1.0e9;
-    for(double z=-12000.0;z<=12000.0;z+=600.0) {
-        for(double x=-12000.0;x<=12000.0;x+=600.0) {
+    for(double z=-12000.0;z<=12000.0;z+=180.0) {
+        for(double x=-12000.0;x<=12000.0;x+=180.0) {
             const auto sample=world::sampleLandformAt(
                 x,z,world::kWorldTerrainAmplitude,seed);
             assert(std::isfinite(sample.height));
@@ -210,6 +210,21 @@ int main() {
             assert(sample.riverBankWeight>=0.0&&sample.riverBankWeight<=1.0);
             assert(sample.riverMask>=0.0&&sample.riverMask<=1.0);
             assert(sample.lakeMask>=0.0&&sample.lakeMask<=1.0);
+            assert(sample.lakeBasinWeight>=0.0&&sample.lakeBasinWeight<=1.0);
+            assert(sample.lakeOutletWeight>=0.0&&sample.lakeOutletWeight<=1.0);
+            assert(std::isfinite(sample.lakeFillLevel));
+            assert(std::isfinite(sample.lakeOutletFillLevel));
+            assert(std::isfinite(sample.lakeOutletElevation));
+            if(sample.lakeMask>0.55) {
+                assert(sample.waterSurfaceHeight>sample.height);
+                if(sample.lakeOutletWeight<0.05)
+                    assert(std::abs(sample.waterSurfaceHeight-
+                                    sample.lakeFillLevel)<1.0e-6);
+            }
+            if(sample.lakeOutletWeight>0.50) {
+                assert(sample.lakeOutletFillLevel>sample.lakeOutletElevation);
+                assert(sample.riverMask>0.10);
+            }
             watershedSamples+=sample.watershedWeight>0.35?1:0;
             riverBankSamples+=sample.riverBankWeight>0.30?1:0;
             if(sample.riverMask>0.12||sample.lakeMask>0.12)

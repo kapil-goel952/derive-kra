@@ -18,6 +18,7 @@ on:
       - feat/cliffs-and-canyons
       - feat/watersheds-and-river-networks
       - feat/connected-river-networks
+      - feat/lake-basins-and-outlets
   workflow_dispatch:
 
 permissions:
