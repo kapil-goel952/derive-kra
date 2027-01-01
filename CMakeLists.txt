@@ -132,6 +132,16 @@ if(RACING_BUILD_TESTS AND NOT ANDROID)
     endif()
     add_test(NAME river_network_tests COMMAND river_network_tests)
 
+    add_executable(lake_basin_tests tests/lake_basin_tests.cpp)
+    target_link_libraries(lake_basin_tests PRIVATE racing_core)
+    target_compile_features(lake_basin_tests PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(lake_basin_tests PRIVATE /W4 /permissive- /EHsc /UNDEBUG)
+    else()
+        target_compile_options(lake_basin_tests PRIVATE -Wall -Wextra -Wpedantic -Wshadow -UNDEBUG)
+    endif()
+    add_test(NAME lake_basin_tests COMMAND lake_basin_tests)
+
     # The CPU terrain mesh builder has no OpenGL dependency, so its LOD
     # topology can be validated on both Windows and Linux CI runners.
     add_executable(terrain_lod_tests
