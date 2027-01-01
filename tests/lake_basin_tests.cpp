@@ -21,7 +21,7 @@ int main() {
     // coordinate that may not contain a lake for another seed.
     for(double z=-12000.0;z<=12000.0;z+=160.0) {
         for(double x=-12000.0;x<=12000.0;x+=160.0) {
-            const auto hydro=world::sampleConnectedRiverNetwork(x,z,seed);
+            const auto hydro=racing::world::sampleConnectedRiverNetwork(x,z,seed);
             assert(hydro.basinWeight>=0.0&&hydro.basinWeight<=1.0);
             assert(hydro.lakeMask>=0.0&&hydro.lakeMask<=1.0);
             assert(hydro.lakeRimWeight>=0.0&&hydro.lakeRimWeight<=1.0);
@@ -47,10 +47,10 @@ int main() {
 
             if(!checkedFlatFill&&hydro.lakeMask>0.65&&
                hydro.lakeOutletWeight<0.01) {
-                const auto surface=world::sampleLandformAt(
-                    x,z,world::kWorldTerrainAmplitude,seed);
-                const auto nearby=world::sampleLandformAt(
-                    x+24.0,z-18.0,world::kWorldTerrainAmplitude,seed);
+                const auto surface=racing::world::sampleLandformAt(
+                    x,z,racing::world::kWorldTerrainAmplitude,seed);
+                const auto nearby=racing::world::sampleLandformAt(
+                    x+24.0,z-18.0,racing::world::kWorldTerrainAmplitude,seed);
                 assert(surface.lakeMask>0.65);
                 assert(surface.waterSurfaceHeight>surface.height);
                 assert(std::abs(surface.waterSurfaceHeight-
@@ -69,21 +69,21 @@ int main() {
     assert(foundLake&&foundOutlet&&checkedFlatFill);
     assert(lakeSamples>0U&&outletSamples>0U);
 
-    const auto first=world::sampleConnectedRiverNetwork(1234.5,-6789.0,seed);
-    const auto repeat=world::sampleConnectedRiverNetwork(1234.5,-6789.0,seed);
+    const auto first=racing::world::sampleConnectedRiverNetwork(1234.5,-6789.0,seed);
+    const auto repeat=racing::world::sampleConnectedRiverNetwork(1234.5,-6789.0,seed);
     assert(std::abs(first.lakeMask-repeat.lakeMask)<1.0e-12);
     assert(std::abs(first.lakeFillLevel-repeat.lakeFillLevel)<1.0e-12);
     assert(std::abs(first.lakeOutletWeight-repeat.lakeOutletWeight)<1.0e-12);
     assert(std::abs(first.lakeOutletFillLevel-repeat.lakeOutletFillLevel)<1.0e-12);
 
-    const auto alternate=world::sampleConnectedRiverNetwork(
+    const auto alternate=racing::world::sampleConnectedRiverNetwork(
         1234.5,-6789.0,seed+1U);
     assert(std::abs(first.channelWeight-alternate.channelWeight)>1.0e-5||
            std::abs(first.watershedWeight-alternate.watershedWeight)>1.0e-5);
 
-    const auto before=world::sampleConnectedRiverNetwork(
+    const auto before=racing::world::sampleConnectedRiverNetwork(
         1450.0-0.01,2345.0,seed);
-    const auto after=world::sampleConnectedRiverNetwork(
+    const auto after=racing::world::sampleConnectedRiverNetwork(
         1450.0+0.01,2345.0,seed);
     assert(std::abs(before.channelWeight-after.channelWeight)<0.08);
     assert(std::abs(before.lakeMask-after.lakeMask)<0.12);
