@@ -60,6 +60,9 @@ private:
     GpuMesh terrainGpu_;
     GpuMesh horizonGpu_;
     GpuMesh waterGpu_;
+    GpuMesh riverbanksGpu_;
+    GpuMesh rapidsGpu_;
+    GpuMesh waterfallsGpu_;
     GpuMesh carGpu_;
     GpuMesh offRoadParticlesGpu_;
     std::vector<world::SurfaceVertex> offRoadParticleVertices_;
