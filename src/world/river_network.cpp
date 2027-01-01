@@ -43,6 +43,14 @@ struct Node {
     double elevation{};
 };
 
+struct NodeCache {
+    std::int64_t baseX{};
+    std::int64_t baseZ{};
+    std::uint32_t seed{};
+    std::array<Node,81> nodes{};
+    bool valid{};
+};
+
 [[nodiscard]] Node makeNode(
     std::int64_t cellX,std::int64_t cellZ,std::uint32_t seed
 ) noexcept {
@@ -102,17 +110,31 @@ ConnectedRiverSample sampleConnectedRiverNetwork(
     const auto baseX=static_cast<std::int64_t>(std::floor(x/kCellSpacing));
     const auto baseZ=static_cast<std::int64_t>(std::floor(z/kCellSpacing));
 
-    // Cache a 5x5 node neighbourhood. Normal river edges come from the central
-    // 3x3 nodes; local minima in those cells may additionally become lake basins.
-    std::array<Node,81> nodes{};
+    // Cache the 9x9 neighbourhood for this seed and grid cell. Terrain
+    // backdrops request thousands of nearby samples; this thread-local cache
+    // computes each absolute graph node only once per cell rather than once
+    // per terrain vertex. It introduces no query-order dependence.
+    thread_local NodeCache nodeCache{};
+    if(!nodeCache.valid||nodeCache.baseX!=baseX||
+       nodeCache.baseZ!=baseZ||nodeCache.seed!=seed) {
+        const auto cacheIndex=[](int dx,int dz) noexcept {
+            return static_cast<std::size_t>((dz+4)*9+(dx+4));
+        };
+        for(int dz=-4;dz<=4;++dz) {
+            for(int dx=-4;dx<=4;++dx) {
+                nodeCache.nodes[cacheIndex(dx,dz)]=
+                    makeNode(baseX+dx,baseZ+dz,seed);
+            }
+        }
+        nodeCache.baseX=baseX;
+        nodeCache.baseZ=baseZ;
+        nodeCache.seed=seed;
+        nodeCache.valid=true;
+    }
+    const auto& nodes=nodeCache.nodes;
     const auto index=[](int dx,int dz) noexcept {
         return static_cast<std::size_t>((dz+4)*9+(dx+4));
     };
-    for(int dz=-2;dz<=2;++dz) {
-        for(int dx=-2;dx<=2;++dx) {
-            nodes[index(dx,dz)]=makeNode(baseX+dx,baseZ+dz,seed);
-        }
-    }
     const auto downstream=[&](int dx,int dz) noexcept {
         Node lowest=nodes[index(dx,dz)];
         for(int oz=-1;oz<=1;++oz) {
@@ -124,26 +146,6 @@ ConnectedRiverSample sampleConnectedRiverNetwork(
         }
         return lowest;
     };
-
-    bool hasSink=false;
-    for(int dz=-1;dz<=1;++dz) {
-        for(int dx=-1;dx<=1;++dx) {
-            const Node& node=nodes[index(dx,dz)];
-            const Node end=downstream(dx,dz);
-            hasSink=hasSink||(end.x==node.x&&end.z==node.z);
-        }
-    }
-    // Only when a local sink exists, expand the cache to a 9x9 neighbourhood.
-    // This covers every candidate spill node and its downhill neighbour,
-    // avoiding repeated noise evaluations while searching possible outlets.
-    if(hasSink) {
-        for(int dz=-4;dz<=4;++dz) {
-            for(int dx=-4;dx<=4;++dx) {
-                if(dx>=-2&&dx<=2&&dz>=-2&&dz<=2)continue;
-                nodes[index(dx,dz)]=makeNode(baseX+dx,baseZ+dz,seed);
-            }
-        }
-    }
 
     ConnectedRiverSample result{};
     double nearestRiverDistance=1.0e9;
