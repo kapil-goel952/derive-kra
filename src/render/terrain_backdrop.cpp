@@ -227,7 +227,7 @@ void appendWaterFlowEffects(
         static_cast<double>(corners[1].riverFlow)+
         static_cast<double>(corners[2].riverFlow)+
         static_cast<double>(corners[3].riverFlow))*0.25;
-    if(flowWeight<0.38)return;
+    if(flowWeight<0.50)return;
 
     // Estimate the water-plane gradient over the actual warped grid cell. The
     // local downhill direction determines foam streaks and the orientation of
@@ -248,7 +248,7 @@ void appendWaterFlowEffects(
     const double gradientX=(du*vAxis.y-uAxis.y*dv)/determinant;
     const double gradientZ=(uAxis.x*dv-du*vAxis.x)/determinant;
     const double slope=std::hypot(gradientX,gradientZ);
-    if(slope<0.035)return;
+    if(slope<0.09)return;
 
     const double flowLength=std::max(
         1.0,(std::hypot(uAxis.x,uAxis.y)+std::hypot(vAxis.x,vAxis.y))*0.5);
@@ -261,7 +261,7 @@ void appendWaterFlowEffects(
         static_cast<double>(corners[2].position.y)+
         static_cast<double>(corners[3].position.y))*0.25;
     const float foam=static_cast<float>(
-        std::clamp((slope-0.035)/0.16,0.0,1.0)*flowWeight);
+        std::clamp((slope-0.09)/0.20,0.0,1.0)*flowWeight);
     const glm::vec3 foamColor=glm::mix(
         glm::vec3(0.50F,0.74F,0.80F),
         glm::vec3(0.86F,0.95F,0.96F),foam);
@@ -283,7 +283,7 @@ void appendWaterFlowEffects(
     // Only pronounced downhill drops receive a vertical low-poly water sheet.
     // It spans the channel across-flow and is double-sided for the fixed
     // back-face-culling renderer. Moderate slopes get foam alone.
-    if(slope<0.14)return;
+    if(slope<0.50)return;
     const double drop=std::clamp(slope*flowLength*0.72,0.35,3.2);
     const double fallWidth=std::clamp(flowLength*1.5,4.0,17.0);
     const glm::dvec2 halfSide=across*(fallWidth*0.5);
@@ -335,9 +335,17 @@ void appendWaterFlowEffects(
         landform, hasProjection ? &projection : nullptr);
 
     float waterMask = static_cast<float>(std::max(landform.riverMask, landform.lakeMask));
-    float bankMask = static_cast<float>(std::max(
-        landform.riverBankWeight,landform.lakeRimWeight));
-    float riverFlow = static_cast<float>(landform.riverMask);
+    const float riverFlow = static_cast<float>(landform.riverMask);
+    // riverBankWeight is a broad riparian influence field (hundreds of metres),
+    // not the shoreline itself. Turning it directly into geometry filled huge
+    // belts of terrain with duplicate bank triangles. Build a narrow band at
+    // the actual river-channel edge instead; lake rims already have their own
+    // compact shoreline mask.
+    const float riverShoreWeight = static_cast<float>(
+        smoothStep(0.20,0.46,landform.riverMask) *
+        (1.0-smoothStep(0.46,0.70,landform.riverMask)));
+    float bankMask = std::max(
+        riverShoreWeight,static_cast<float>(landform.lakeRimWeight));
     // Do not draw water or wet banks over the current road corridor. Crossings
     // remain reserved for the later road/bridge integration pass.
     if (hasProjection &&
