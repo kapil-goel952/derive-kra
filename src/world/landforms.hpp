@@ -14,6 +14,7 @@ enum class LandformKind : std::uint8_t {
     MountainRange,
     Valley,
     Plateau,
+    Mesa,
     Dunes,
     Basin,
     MountainPass
@@ -35,7 +36,12 @@ struct LandformSample {
     double valleyCorridorWeight{};
     double mountainPassWeight{};
     double valleyWeight{};
+    // Broad plateau cap/rim and isolated mesa cap/rim/bench masks.
     double plateauWeight{};
+    double plateauRimWeight{};
+    double mesaWeight{};
+    double mesaRimWeight{};
+    double mesaBenchWeight{};
     double riverMask{};
     double lakeMask{};
     BiomeId biome{BiomeId::Desert};
