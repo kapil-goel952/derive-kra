@@ -166,6 +166,7 @@ int main() {
     int mesaSamples=0,mesaRimSamples=0,mesaBenchSamples=0,plateauRimSamples=0;
     int mesaKinds=0,canyonSamples=0,cliffSamples=0;
     int canyonKinds=0,cliffKinds=0;
+    int watershedSamples=0,riverBankSamples=0;
     double regionalMinimum=1.0e9,regionalMaximum=-1.0e9;
     double macroMinimum=1.0e9,macroMaximum=-1.0e9;
     for(double z=-12000.0;z<=12000.0;z+=600.0) {
@@ -205,8 +206,14 @@ int main() {
             mesaBenchSamples+=sample.mesaBenchWeight>0.24?1:0;
             plateauRimSamples+=sample.plateauRimWeight>0.24?1:0;
             mesaKinds+=sample.landform==world::LandformKind::Mesa?1:0;
+            assert(sample.watershedWeight>=0.0&&sample.watershedWeight<=1.0);
+            assert(sample.riverBankWeight>=0.0&&sample.riverBankWeight<=1.0);
             assert(sample.riverMask>=0.0&&sample.riverMask<=1.0);
             assert(sample.lakeMask>=0.0&&sample.lakeMask<=1.0);
+            watershedSamples+=sample.watershedWeight>0.35?1:0;
+            riverBankSamples+=sample.riverBankWeight>0.30?1:0;
+            if(sample.riverMask>0.12||sample.lakeMask>0.12)
+                assert(sample.waterSurfaceHeight>sample.height);
             regionalUplands+=sample.uplandWeight>0.25?1:0;
             regionalLowlands+=sample.lowlandWeight>0.25?1:0;
             regionalMinimum=std::min(regionalMinimum,sample.regionalElevation);
@@ -222,6 +229,7 @@ int main() {
     }
     assert(mountainRegions>0&&plateaus>0&&valleys>0);
     assert(rivers>0&&lakes>0);
+    assert(watershedSamples>0&&riverBankSamples>0);
     assert(mesaSamples>0&&mesaRimSamples>0&&mesaBenchSamples>0);
     assert(plateauRimSamples>0&&mesaKinds>0);
     assert(canyonSamples>0&&cliffSamples>0);
@@ -407,6 +415,8 @@ int main() {
     assert(std::abs(featureA.mesaBenchWeight-featureB.mesaBenchWeight)<1.0e-12);
     assert(std::abs(featureA.canyonWeight-featureB.canyonWeight)<1.0e-12);
     assert(std::abs(featureA.cliffWeight-featureB.cliffWeight)<1.0e-12);
+    assert(std::abs(featureA.watershedWeight-featureB.watershedWeight)<1.0e-12);
+    assert(std::abs(featureA.riverBankWeight-featureB.riverBankWeight)<1.0e-12);
     const auto alternateRidgeSeed=world::sampleLandformAt(
         1234.5,-6789.0,48.0,seed+1U);
     assert(std::abs(featureA.ridgeWeight-alternateRidgeSeed.ridgeWeight)>1.0e-5||
@@ -419,6 +429,8 @@ int main() {
            std::abs(featureA.mesaRimWeight-alternateRidgeSeed.mesaRimWeight)>1.0e-5);
     assert(std::abs(featureA.canyonWeight-alternateRidgeSeed.canyonWeight)>1.0e-5||
            std::abs(featureA.cliffWeight-alternateRidgeSeed.cliffWeight)>1.0e-5);
+    assert(std::abs(featureA.watershedWeight-alternateRidgeSeed.watershedWeight)>1.0e-5||
+           std::abs(featureA.riverMask-alternateRidgeSeed.riverMask)>1.0e-5);
 
     // Seeded mesa site selection stays continuous as a query crosses a cell
     // boundary; no tile-local or query-order state is used.
@@ -445,6 +457,17 @@ int main() {
                     canyonAfterBoundary.cliffWeight)<0.002);
     assert(std::abs(canyonBeforeBoundary.height-
                     canyonAfterBoundary.height)<0.02);
+
+    const auto waterBeforeBoundary=world::sampleLandformAt(
+        12400.0-0.01,7654.0,world::kWorldTerrainAmplitude,seed);
+    const auto waterAfterBoundary=world::sampleLandformAt(
+        12400.0+0.01,7654.0,world::kWorldTerrainAmplitude,seed);
+    assert(std::abs(waterBeforeBoundary.watershedWeight-
+                    waterAfterBoundary.watershedWeight)<0.002);
+    assert(std::abs(waterBeforeBoundary.riverMask-
+                    waterAfterBoundary.riverMask)<0.002);
+    assert(std::abs(waterBeforeBoundary.waterSurfaceHeight-
+                    waterAfterBoundary.waterSurfaceHeight)<0.02);
 
     // The nearest-site pair must remain continuous when moving through a
     // lattice-cell boundary in either coordinate direction.
