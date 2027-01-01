@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <limits>
 
 namespace racing::world {
 namespace {
@@ -14,6 +16,85 @@ namespace {
 [[nodiscard]] double ridged(double value) noexcept {
     const double ridge=1.0-std::abs(value);
     return ridge*ridge;
+}
+
+[[nodiscard]] std::uint64_t mixHash(std::uint64_t value) noexcept {
+    value+=0x9e3779b97f4a7c15ULL;
+    value=(value^(value>>30U))*0xbf58476d1ce4e5b9ULL;
+    value=(value^(value>>27U))*0x94d049bb133111ebULL;
+    return value^(value>>31U);
+}
+
+[[nodiscard]] std::uint64_t ridgeCellHash(
+    std::int64_t cellX,std::int64_t cellZ,std::uint32_t seed
+) noexcept {
+    const auto xHash=mixHash(
+        static_cast<std::uint64_t>(cellX) ^
+        (static_cast<std::uint64_t>(seed)<<1U));
+    return mixHash(xHash ^ mixHash(
+        static_cast<std::uint64_t>(cellZ)+0x632be59bd9b4e019ULL));
+}
+
+[[nodiscard]] double unitHash(std::uint64_t value) noexcept {
+    return static_cast<double>(value>>11U)*
+        (1.0/9007199254740992.0);
+}
+
+struct RidgeNetworkSample {
+    double crest{};
+    double foothills{};
+};
+
+// A seeded jittered Voronoi skeleton creates connected, branching ridge lines.
+// The d2-d1 distance field is zero on cell boundaries and grows away from the
+// crest network. Low-frequency domain warping bends the network into organic
+// ranges while absolute cell hashing keeps samples stable across streamed tiles.
+[[nodiscard]] RidgeNetworkSample sampleRidgeNetwork(
+    double worldX,double worldZ,std::uint32_t seed
+) noexcept {
+    constexpr double kCellSpacing=6800.0;
+    constexpr double kNodeJitter=0.34;
+
+    const double warpX=sampleFractalNoise2D(
+        worldX*0.000095,worldZ*0.000095,seed^0x510e527fU,2)*820.0;
+    const double warpZ=sampleFractalNoise2D(
+        worldX*0.000095+31.7,worldZ*0.000095-19.3,
+        seed^0x9b05688cU,2)*820.0;
+    const double warpedX=worldX+warpX;
+    const double warpedZ=worldZ+warpZ;
+    const auto baseX=static_cast<std::int64_t>(std::floor(warpedX/kCellSpacing));
+    const auto baseZ=static_cast<std::int64_t>(std::floor(warpedZ/kCellSpacing));
+
+    double nearest=std::numeric_limits<double>::max();
+    double secondNearest=std::numeric_limits<double>::max();
+    for(std::int64_t dz=-1;dz<=1;++dz) {
+        for(std::int64_t dx=-1;dx<=1;++dx) {
+            const auto cellX=baseX+dx;
+            const auto cellZ=baseZ+dz;
+            const auto hash=ridgeCellHash(cellX,cellZ,seed^0x1f83d9abU);
+            const double offsetX=(unitHash(hash^0xa54ff53aU)*2.0-1.0)*kNodeJitter;
+            const double offsetZ=(unitHash(hash^0x3c6ef372U)*2.0-1.0)*kNodeJitter;
+            const double nodeX=(static_cast<double>(cellX)+0.5+offsetX)*kCellSpacing;
+            const double nodeZ=(static_cast<double>(cellZ)+0.5+offsetZ)*kCellSpacing;
+            const double deltaX=warpedX-nodeX;
+            const double deltaZ=warpedZ-nodeZ;
+            const double distanceSquared=deltaX*deltaX+deltaZ*deltaZ;
+            if(distanceSquared<nearest) {
+                secondNearest=nearest;
+                nearest=distanceSquared;
+            } else if(distanceSquared<secondNearest) {
+                secondNearest=distanceSquared;
+            }
+        }
+    }
+
+    const double nearestDistance=std::sqrt(nearest);
+    const double secondDistance=std::sqrt(secondNearest);
+    const double normalizedEdgeDistance=
+        std::max(0.0,secondDistance-nearestDistance)/kCellSpacing;
+    const double crest=1.0-smoothstep(0.012,0.105,normalizedEdgeDistance);
+    const double foothills=1.0-smoothstep(0.085,0.44,normalizedEdgeDistance);
+    return {crest,foothills};
 }
 }
 
@@ -59,14 +140,25 @@ LandformSample sampleLandformAt(
     // with the regional height field without making hard region borders.
     const double mountainRegion=mountainBelt*
         (0.78+uplandWeight*0.32)*(1.0-lowlandWeight*0.18);
-    const double ridgeNoise=sampleFractalNoise2D(
+    const RidgeNetworkSample ridgeNetwork=sampleRidgeNetwork(x,z,seed);
+    const double ridgeDetailNoise=sampleFractalNoise2D(
         x*0.00076+z*0.00022,z*0.00029-x*0.00010,
         seed^0x5be0cd19U,4);
-    const double ridgeStrength=ridged(ridgeNoise);
-    const double mountainWeight=mountainRegion*
-        smoothstep(0.16,0.52,ridgeStrength);
+    const double ridgeDetail=ridged(ridgeDetailNoise);
+    const double spineProfile=ridgeNetwork.crest*(0.80+ridgeDetail*0.20);
+    const double ridgeWeight=std::clamp(
+        mountainRegion*spineProfile,0.0,1.0);
+    const double foothillWeight=std::clamp(
+        mountainRegion*ridgeNetwork.foothills,0.0,1.0);
+    const double mountainWeight=std::clamp(
+        ridgeWeight*0.82+foothillWeight*0.18,0.0,1.0);
+
+    // Broad shoulders carry most of the range's footprint; the sharper,
+    // connected Voronoi crest network adds the high spine and local peaks.
     const double mountainMass=mountainRegion*
-        (0.24+ridgeStrength*2.45)*(0.88+uplandWeight*0.24);
+        (0.08+ridgeNetwork.foothills*0.46+
+         spineProfile*(1.38+ridgeDetail*0.34))*
+        (0.88+uplandWeight*0.24);
 
     // Flat-topped highlands with a relatively narrow erosion boundary read as
     // plateaus and mesas. They are suppressed where major mountain belts form.
@@ -117,7 +209,7 @@ LandformSample sampleLandformAt(
         (biome==BiomeId::Desert?duneShape*0.70:0.0);
 
     const double valleyCarve=valleyWeight*
-        (0.20+mountainRegion*0.46+uplandWeight*0.06);
+        (0.20+foothillWeight*0.34+uplandWeight*0.06);
     const double riverCarve=riverMask*0.16;
     const double lakeCarve=lakeMask*0.24;
     const double baseHeight=baseShape*amplitude;
@@ -136,7 +228,8 @@ LandformSample sampleLandformAt(
 
     return {
         height,regionalElevation,uplandWeight,lowlandWeight,waterSurface,
-        mountainWeight,valleyWeight,plateauWeight,riverMask,lakeMask,biome,kind
+        mountainWeight,ridgeWeight,foothillWeight,valleyWeight,plateauWeight,
+        riverMask,lakeMask,biome,kind
     };
 }
 
