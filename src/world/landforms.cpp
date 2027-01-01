@@ -67,8 +67,10 @@ struct RidgeNetworkSample {
 
     double nearest=std::numeric_limits<double>::max();
     double secondNearest=std::numeric_limits<double>::max();
-    for(std::int64_t dz=-1;dz<=1;++dz) {
-        for(std::int64_t dx=-1;dx<=1;++dx) {
+    // Search two cells in every direction so the nearest pair cannot change
+    // merely because the query crosses an integer lattice-cell boundary.
+    for(std::int64_t dz=-2;dz<=2;++dz) {
+        for(std::int64_t dx=-2;dx<=2;++dx) {
             const auto cellX=baseX+dx;
             const auto cellZ=baseZ+dz;
             const auto hash=ridgeCellHash(cellX,cellZ,seed^0x1f83d9abU);
