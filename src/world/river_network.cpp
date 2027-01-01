@@ -194,6 +194,15 @@ ConnectedRiverSample sampleConnectedRiverNetwork(
                             if(candidate.elevation>=spill.elevation-0.008)continue;
                             const Node next=lowestNeighbour(candidate,seed);
                             if(next.x==candidate.x&&next.z==candidate.z)continue;
+                            const double candidateRadiusSquared=
+                                static_cast<double>(outerX*outerX+outerZ*outerZ);
+                            const double nextOffsetX=
+                                static_cast<double>(next.x-start.x);
+                            const double nextOffsetZ=
+                                static_cast<double>(next.z-start.z);
+                            if(nextOffsetX*nextOffsetX+
+                               nextOffsetZ*nextOffsetZ<=candidateRadiusSquared)
+                                continue;
                             if(spill.elevation<spillLevel) {
                                 spillLevel=spill.elevation;
                                 spillNode=spill;
