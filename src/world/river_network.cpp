@@ -54,8 +54,16 @@ struct Node {
 
     // This shared regional elevation potential feeds the terrain heightfield
     // and the drainage graph. Strictly descending links keep the graph acyclic.
-    const double elevation=sampleFractalNoise2D(
-        x*0.000055,z*0.000055,seed^0x6a09e667U,3);
+    const double regional=sampleFractalNoise2D(
+        x*0.000055,z*0.000055,seed^0x6a09e667U,3)*0.92;
+    // Add the first, inexpensive octave of the same broad/local hill fields
+    // used by the visible terrain. This helps drainage sinks and spill saddles
+    // react to real local relief without evaluating a full terrain stack.
+    const double broadHills=sampleGradientNoise2D(
+        x*0.00053,z*0.00053,seed^0x85a308d3U)*0.34;
+    const double localHills=sampleGradientNoise2D(
+        x*0.00145,z*0.00145,seed^0x03707344U)*0.14;
+    const double elevation=regional+broadHills+localHills;
     return {cellX,cellZ,x,z,elevation};
 }
 
