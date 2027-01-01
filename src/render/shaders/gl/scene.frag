@@ -19,6 +19,11 @@ void main() {
         FragColor=vec4(water,1.0);
         return;
     }
+    if(uSurfaceKind==6) {
+        // Far terrain already contains biome-coloured atmospheric fade.
+        FragColor=vec4(vColor,1.0);
+        return;
+    }
     if(uSurfaceKind==4) {
         // Soft elliptical falloff removes the visible billboard edges in the
         // dust trail while retaining lightweight alpha-blended quads.

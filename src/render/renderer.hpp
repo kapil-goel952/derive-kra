@@ -58,6 +58,7 @@ private:
     GLint normalMapLocation_{-1};
     GLint normalStrengthLocation_{-1};
     GpuMesh terrainGpu_;
+    GpuMesh horizonGpu_;
     GpuMesh waterGpu_;
     GpuMesh carGpu_;
     GpuMesh offRoadParticlesGpu_;

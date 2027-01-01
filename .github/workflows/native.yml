@@ -10,6 +10,7 @@ on:
       - native/cpp20-racing
       - feat/environment-physics-and-offroad-vfx
       - feat/procedural-landmass-world
+      - feat/terrain-lod-seam-validation
   workflow_dispatch:
 
 permissions:
