@@ -10,31 +10,22 @@ struct ConnectedRiverSample {
     double bankWeight{};
     double sourceWeight{};
     double outletWeight{};
-};
-
-struct LakeBasinSample {
     double basinWeight{};
     double lakeMask{};
-    double rimWeight{};
-    double fillLevel{};
-    double depth{};
-    double floorProfile{};
-    double outletWeight{};
-    double outletProgress{};
-    double bankWeight{};
-    double outletElevation{};
+    double lakeRimWeight{};
+    double lakeFillLevel{};
+    double lakeDepth{};
+    double lakeFloorProfile{};
+    double lakeOutletWeight{};
+    double lakeOutletProgress{};
+    double lakeBankWeight{};
+    double lakeOutletElevation{};
 };
 
-// Evaluates a deterministic directed drainage graph in absolute world space.
-// Every graph node drains to a strictly lower neighbouring node, so tributary
-// segments share endpoints and cannot form disconnected decorative splines.
+// Evaluates the seeded directed drainage graph and its filled lake basins in
+// absolute world space. Every river edge descends through shared nodes;
+// identified basin outlets reuse the downstream edge from that same graph.
 [[nodiscard]] ConnectedRiverSample sampleConnectedRiverNetwork(
-    double worldX,double worldZ,std::uint32_t seed
-) noexcept;
-
-// Finds a seeded local depression, computes its lowest viable spill saddle,
-// and traces an outlet through the same downstream graph used by rivers.
-[[nodiscard]] LakeBasinSample sampleLakeBasinAt(
     double worldX,double worldZ,std::uint32_t seed
 ) noexcept;
 
