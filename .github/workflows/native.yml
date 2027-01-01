@@ -14,6 +14,7 @@ on:
       - feat/terrain-lod-seam-validation
       - feat/connected-mountain-ranges
       - feat/valleys-and-mountain-passes
+      - feat/plateaus-and-mesas
       - feat/cliffs-and-canyons
   workflow_dispatch:
 
