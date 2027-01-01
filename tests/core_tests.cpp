@@ -162,7 +162,7 @@ int main() {
     int mountainRegions=0,plateaus=0,valleys=0,rivers=0,lakes=0;
     int regionalUplands=0,regionalLowlands=0;
     int ridgeSamples=0,foothillSamples=0;
-    int valleyCorridorSamples=0,mountainPassSamples=0;
+    int valleyCorridorSamples=0,mountainPassSamples=0,mountainPassKinds=0;
     double regionalMinimum=1.0e9,regionalMaximum=-1.0e9;
     double macroMinimum=1.0e9,macroMaximum=-1.0e9;
     for(double z=-12000.0;z<=12000.0;z+=600.0) {
@@ -183,6 +183,7 @@ int main() {
             assert(sample.valleyCorridorWeight>=0.0&&sample.valleyCorridorWeight<=1.0);
             assert(sample.mountainPassWeight>=0.0&&sample.mountainPassWeight<=1.0);
             mountainPassSamples+=sample.mountainPassWeight>0.20?1:0;
+            mountainPassKinds+=sample.landform==world::LandformKind::MountainPass?1:0;
             valleyCorridorSamples+=sample.valleyCorridorWeight>0.30?1:0;
             assert(sample.valleyWeight>=0.0&&sample.valleyWeight<=1.0);
             assert(sample.plateauWeight>=0.0&&sample.plateauWeight<=1.0);
@@ -204,7 +205,7 @@ int main() {
     assert(mountainRegions>0&&plateaus>0&&valleys>0);
     assert(rivers>0&&lakes>0);
     assert(ridgeSamples>0&&foothillSamples>ridgeSamples);
-    assert(valleyCorridorSamples>0&&mountainPassSamples>0);
+    assert(valleyCorridorSamples>0&&mountainPassSamples>0&&mountainPassKinds>0);
     // The regional envelope must contain both broad lowlands and uplands
     // across the sampled 24 km world window, independently of hill detail.
     assert(regionalUplands>0&&regionalLowlands>0);
@@ -215,55 +216,98 @@ int main() {
     // connected spine segments rather than only isolated high points.
     constexpr int ridgeGridSize=81;
     constexpr double ridgeGridSpacing=300.0;
-    std::vector<std::uint8_t> ridgeGrid(
-        static_cast<std::size_t>(ridgeGridSize*ridgeGridSize),0U);
+    const auto gridCellCount=static_cast<std::size_t>(ridgeGridSize*ridgeGridSize);
+    std::vector<std::uint8_t> ridgeGrid(gridCellCount,0U);
+    std::vector<std::uint8_t> valleyGrid(gridCellCount,0U);
     int totalRidgeCells=0;
+    int totalValleyCells=0;
     for(int row=0;row<ridgeGridSize;++row) {
         for(int column=0;column<ridgeGridSize;++column) {
             const double x=-12000.0+static_cast<double>(column)*ridgeGridSpacing;
             const double z=-12000.0+static_cast<double>(row)*ridgeGridSpacing;
             const auto sample=world::sampleLandformAt(
                 x,z,world::kWorldTerrainAmplitude,seed);
+            const auto index=static_cast<std::size_t>(row*ridgeGridSize+column);
             if(sample.ridgeWeight>0.22) {
-                ridgeGrid[static_cast<std::size_t>(row*ridgeGridSize+column)]=1U;
+                ridgeGrid[index]=1U;
                 ++totalRidgeCells;
             }
+            if(sample.valleyCorridorWeight>0.22) {
+                valleyGrid[index]=1U;
+                ++totalValleyCells;
+            }
         }
     }
-    assert(totalRidgeCells>0);
-    std::vector<std::uint8_t> visited(ridgeGrid.size(),0U);
-    std::size_t largestRidgeComponent=0U;
-    for(int row=0;row<ridgeGridSize;++row) {
-        for(int column=0;column<ridgeGridSize;++column) {
-            const auto start=static_cast<std::size_t>(row*ridgeGridSize+column);
-            if(ridgeGrid[start]==0U||visited[start]!=0U)continue;
-            std::queue<std::pair<int,int>> pending;
-            pending.push({column,row});
-            visited[start]=1U;
-            std::size_t componentSize=0U;
-            while(!pending.empty()) {
-                const auto [currentX,currentZ]=pending.front();
-                pending.pop();
-                ++componentSize;
-                for(int dz=-1;dz<=1;++dz) {
-                    for(int dx=-1;dx<=1;++dx) {
-                        if(dx==0&&dz==0)continue;
-                        const int nextX=currentX+dx;
-                        const int nextZ=currentZ+dz;
-                        if(nextX<0||nextX>=ridgeGridSize||
-                           nextZ<0||nextZ>=ridgeGridSize)continue;
-                        const auto next=static_cast<std::size_t>(
-                            nextZ*ridgeGridSize+nextX);
-                        if(ridgeGrid[next]==0U||visited[next]!=0U)continue;
-                        visited[next]=1U;
-                        pending.push({nextX,nextZ});
+    assert(totalRidgeCells>0&&totalValleyCells>0);
+
+    const auto largestConnectedComponent=[&](const std::vector<std::uint8_t>& grid) {
+        std::vector<std::uint8_t> visited(grid.size(),0U);
+        std::size_t largest=0U;
+        for(int row=0;row<ridgeGridSize;++row) {
+            for(int column=0;column<ridgeGridSize;++column) {
+                const auto startIndex=static_cast<std::size_t>(
+                    row*ridgeGridSize+column);
+                if(grid[startIndex]==0U||visited[startIndex]!=0U)continue;
+                std::queue<std::pair<int,int>> pending;
+                pending.push({column,row});
+                visited[startIndex]=1U;
+                std::size_t componentSize=0U;
+                while(!pending.empty()) {
+                    const auto [currentX,currentZ]=pending.front();
+                    pending.pop();
+                    ++componentSize;
+                    for(int dz=-1;dz<=1;++dz) {
+                        for(int dx=-1;dx<=1;++dx) {
+                            if(dx==0&&dz==0)continue;
+                            const int nextX=currentX+dx;
+                            const int nextZ=currentZ+dz;
+                            if(nextX<0||nextX>=ridgeGridSize||
+                               nextZ<0||nextZ>=ridgeGridSize)continue;
+                            const auto next=static_cast<std::size_t>(
+                                nextZ*ridgeGridSize+nextX);
+                            if(grid[next]==0U||visited[next]!=0U)continue;
+                            visited[next]=1U;
+                            pending.push({nextX,nextZ});
+                        }
                     }
                 }
+                largest=std::max(largest,componentSize);
             }
-            largestRidgeComponent=std::max(largestRidgeComponent,componentSize);
+        }
+        return largest;
+    };
+    const std::size_t largestRidgeComponent=largestConnectedComponent(ridgeGrid);
+    const std::size_t largestValleyComponent=largestConnectedComponent(valleyGrid);
+    assert(largestRidgeComponent>=12U);
+    // The seeded corridor graph must form connected low routes over many
+    // terrain samples, rather than isolated depressions around individual sites.
+    assert(largestValleyComponent>=12U);
+
+    // A corridor should have a cross-sectional falloff: at least one nearby
+    // perpendicular sample is lower-weighted than its centreline sample.
+    bool foundValleyCrossSection=false;
+    constexpr std::array<glm::dvec2,4> crossSectionOffsets{{
+        {1600.0,0.0},{-1600.0,0.0},{0.0,1600.0},{0.0,-1600.0}
+    }};
+    for(int row=0;row<ridgeGridSize&&!foundValleyCrossSection;++row) {
+        for(int column=0;column<ridgeGridSize&&!foundValleyCrossSection;++column) {
+            const double x=-12000.0+static_cast<double>(column)*ridgeGridSpacing;
+            const double z=-12000.0+static_cast<double>(row)*ridgeGridSpacing;
+            const auto centre=world::sampleLandformAt(
+                x,z,world::kWorldTerrainAmplitude,seed);
+            if(centre.valleyCorridorWeight<0.72)continue;
+            for(const auto& offset:crossSectionOffsets) {
+                const auto shoulder=world::sampleLandformAt(
+                    x+offset.x,z+offset.y,world::kWorldTerrainAmplitude,seed);
+                if(shoulder.valleyCorridorWeight<
+                   centre.valleyCorridorWeight-0.24) {
+                    foundValleyCrossSection=true;
+                    break;
+                }
+            }
         }
     }
-    assert(largestRidgeComponent>=12U);
+    assert(foundValleyCrossSection);
 
     const auto featureA=world::sampleLandformAt(1234.5,-6789.0,48.0,seed);
     const auto featureB=world::sampleLandformAt(1234.5,-6789.0,48.0,seed);
@@ -276,6 +320,10 @@ int main() {
         1234.5,-6789.0,48.0,seed+1U);
     assert(std::abs(featureA.ridgeWeight-alternateRidgeSeed.ridgeWeight)>1.0e-5||
            std::abs(featureA.foothillWeight-alternateRidgeSeed.foothillWeight)>1.0e-5);
+    assert(std::abs(featureA.valleyCorridorWeight-
+                    alternateRidgeSeed.valleyCorridorWeight)>1.0e-5||
+           std::abs(featureA.mountainPassWeight-
+                    alternateRidgeSeed.mountainPassWeight)>1.0e-5);
 
     // The nearest-site pair must remain continuous when moving through a
     // lattice-cell boundary in either coordinate direction.
