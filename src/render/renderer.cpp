@@ -378,6 +378,8 @@ void Renderer::draw(world::TrackWorld& track,const physics::CarController& car,
         biome.current,track.seed(),track);
     if(terrainRevision_!=terrainBackdrop_.revision()) {
         terrainGpu_.upload(terrainBackdrop_.mesh().vertices,terrainBackdrop_.mesh().indices);
+        horizonGpu_.upload(
+            terrainBackdrop_.horizonMesh().vertices, terrainBackdrop_.horizonMesh().indices);
         waterGpu_.upload(terrainBackdrop_.waterMesh().vertices,terrainBackdrop_.waterMesh().indices);
         terrainRevision_=terrainBackdrop_.revision();
     }
@@ -394,7 +396,7 @@ void Renderer::draw(world::TrackWorld& track,const physics::CarController& car,
     const glm::vec3 target=position+forward*7.0F+glm::vec3(0,1,0);
     const glm::mat4 view=glm::lookAt(cameraPosition,target,glm::vec3(0,1,0));
     const glm::mat4 projection=glm::perspective(glm::radians(65.0F),
-        static_cast<float>(width)/static_cast<float>(height),0.1F,650.0F);
+        static_cast<float>(width)/static_cast<float>(height),0.1F,5000.0F);
     const glm::mat4 viewProjection=projection*view;
 
     shader_.use();
@@ -408,6 +410,7 @@ void Renderer::draw(world::TrackWorld& track,const physics::CarController& car,
     glActiveTexture(GL_TEXTURE0);
     glUniformMatrix4fv(viewProjectionLocation_,1,GL_FALSE,&viewProjection[0][0]);
     drawMesh(terrainGpu_,glm::mat4(1.0F),0);
+    drawMesh(horizonGpu_,glm::mat4(1.0F),6);
     drawMesh(waterGpu_,glm::mat4(1.0F),5);
     for(const auto& [chunkIndex,tile]:activeTiles_) {
         (void)chunkIndex;
