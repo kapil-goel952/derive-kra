@@ -418,6 +418,8 @@ void appendTerrainTriangle(
 template <typename CoordinateAt>
 void appendTerrainGrid(
     world::CpuMesh& terrainMesh, world::CpuMesh& waterMesh,
+    world::CpuMesh& bankMesh, world::CpuMesh& rapidsMesh,
+    world::CpuMesh& waterfallsMesh,
     int columnSegments, int rowSegments, CoordinateAt coordinateAt,
     double amplitude, std::uint32_t worldSeed, const world::TrackWorld& track,
     double centerX, double centerZ, world::BiomeId atmosphereBiome, bool generateWater
@@ -449,10 +451,22 @@ void appendTerrainGrid(
                 }};
                 appendTerrainTriangle(terrainMesh, face);
                 if (generateWater) {
-                    appendWaterTriangle(waterMesh, {{
-                        face[0].water, face[1].water, face[2].water
-                    }});
+                    const std::array<WaterClipVertex,3> waterFace{{
+                        face[0].water,face[1].water,face[2].water
+                    }};
+                    appendBankTriangle(bankMesh,waterFace);
+                    appendWaterTriangle(waterMesh,waterFace);
                 }
+            }
+            if(generateWater) {
+                const auto index00=static_cast<std::size_t>(cellBase);
+                const auto index10=index00+1U;
+                const auto index01=index00+static_cast<std::size_t>(stride);
+                const auto index11=index01+1U;
+                appendWaterFlowEffects(rapidsMesh,waterfallsMesh,{{
+                    vertices[index00].water,vertices[index10].water,
+                    vertices[index01].water,vertices[index11].water
+                }});
             }
         }
     }
@@ -461,6 +475,8 @@ void appendTerrainGrid(
 template <typename CoordinateAt>
 void appendSquareRing(
     world::CpuMesh& terrainMesh, world::CpuMesh& waterMesh,
+    world::CpuMesh& bankMesh, world::CpuMesh& rapidsMesh,
+    world::CpuMesh& waterfallsMesh,
     int tangentialSegments, int radialSegments,
     double centerX, double centerZ, double innerRadius, double outerRadius,
     CoordinateAt sideCoordinate,
@@ -479,8 +495,9 @@ void appendSquareRing(
             return sideCoordinate(side, along, radius, centerX, centerZ);
         };
         appendTerrainGrid(
-            terrainMesh, waterMesh, tangentialSegments, radialSegments, coordinateAt,
-            amplitude, worldSeed, track, centerX, centerZ, atmosphereBiome, generateWater);
+            terrainMesh,waterMesh,bankMesh,rapidsMesh,waterfallsMesh,
+            tangentialSegments,radialSegments,coordinateAt,
+            amplitude,worldSeed,track,centerX,centerZ,atmosphereBiome,generateWater);
     }
 }
 
@@ -499,13 +516,17 @@ void TerrainBackdrop::update(
 
     mesh_.clear();
     waterMesh_.clear();
+    bankMesh_.clear();
+    rapidsMesh_.clear();
+    waterfallsMesh_.clear();
     horizonMesh_.clear();
 
     // Highest density surrounds the vehicle. Two successively wider rings use
     // lower geometry density, but all vertices sample the exact same seeded
     // landform/terrain functions and water masks.
     appendTerrainGrid(
-        mesh_, waterMesh_, kNearGridSegments, kNearGridSegments,
+        mesh_,waterMesh_,bankMesh_,rapidsMesh_,waterfallsMesh_,
+        kNearGridSegments,kNearGridSegments,
         [&](int column, int row) {
             // Use the same normalized boundary coordinates as the rings.
             // This keeps the near-grid perimeter bit-for-bit coincident with
@@ -535,11 +556,13 @@ void TerrainBackdrop::update(
     };
 
     appendSquareRing(
-        mesh_, waterMesh_, kNearGridSegments, kMidRingRadialSegments,
+        mesh_,waterMesh_,bankMesh_,rapidsMesh_,waterfallsMesh_,
+        kNearGridSegments,kMidRingRadialSegments,
         centerX, centerZ, kNearRadius, kMidRadius, sideCoordinate,
         amplitude, worldSeed, track, biome);
     appendSquareRing(
-        mesh_, waterMesh_, kNearGridSegments, kFarRingRadialSegments,
+        mesh_,waterMesh_,bankMesh_,rapidsMesh_,waterfallsMesh_,
+        kNearGridSegments,kFarRingRadialSegments,
         centerX, centerZ, kMidRadius, kFarRadius, sideCoordinate,
         amplitude, worldSeed, track, biome);
 
@@ -547,7 +570,8 @@ void TerrainBackdrop::update(
     // produces real distant ridges instead of a detached screen-space backdrop.
     // Distant water is omitted to keep the horizon pass compact and clean.
     appendSquareRing(
-        horizonMesh_, waterMesh_, kNearGridSegments, kHorizonRingRadialSegments,
+        horizonMesh_,waterMesh_,bankMesh_,rapidsMesh_,waterfallsMesh_,
+        kNearGridSegments,kHorizonRingRadialSegments,
         centerX, centerZ, kFarRadius, kHorizonRadius, sideCoordinate,
         amplitude, worldSeed, track, biome, false);
 
