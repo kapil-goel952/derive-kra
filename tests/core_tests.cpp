@@ -162,6 +162,7 @@ int main() {
     int mountainRegions=0,plateaus=0,valleys=0,rivers=0,lakes=0;
     int regionalUplands=0,regionalLowlands=0;
     int ridgeSamples=0,foothillSamples=0;
+    int valleyCorridorSamples=0,mountainPassSamples=0;
     double regionalMinimum=1.0e9,regionalMaximum=-1.0e9;
     double macroMinimum=1.0e9,macroMaximum=-1.0e9;
     for(double z=-12000.0;z<=12000.0;z+=600.0) {
@@ -179,6 +180,10 @@ int main() {
             assert(sample.foothillWeight+1.0e-9>=sample.ridgeWeight);
             ridgeSamples+=sample.ridgeWeight>0.30?1:0;
             foothillSamples+=sample.foothillWeight>0.30?1:0;
+            assert(sample.valleyCorridorWeight>=0.0&&sample.valleyCorridorWeight<=1.0);
+            assert(sample.mountainPassWeight>=0.0&&sample.mountainPassWeight<=1.0);
+            mountainPassSamples+=sample.mountainPassWeight>0.20?1:0;
+            valleyCorridorSamples+=sample.valleyCorridorWeight>0.30?1:0;
             assert(sample.valleyWeight>=0.0&&sample.valleyWeight<=1.0);
             assert(sample.plateauWeight>=0.0&&sample.plateauWeight<=1.0);
             assert(sample.riverMask>=0.0&&sample.riverMask<=1.0);
@@ -199,6 +204,7 @@ int main() {
     assert(mountainRegions>0&&plateaus>0&&valleys>0);
     assert(rivers>0&&lakes>0);
     assert(ridgeSamples>0&&foothillSamples>ridgeSamples);
+    assert(valleyCorridorSamples>0&&mountainPassSamples>0);
     // The regional envelope must contain both broad lowlands and uplands
     // across the sampled 24 km world window, independently of hill detail.
     assert(regionalUplands>0&&regionalLowlands>0);
@@ -264,6 +270,8 @@ int main() {
     assert(std::abs(featureA.height-featureB.height)<1.0e-12);
     assert(std::abs(featureA.ridgeWeight-featureB.ridgeWeight)<1.0e-12);
     assert(std::abs(featureA.foothillWeight-featureB.foothillWeight)<1.0e-12);
+    assert(std::abs(featureA.valleyCorridorWeight-featureB.valleyCorridorWeight)<1.0e-12);
+    assert(std::abs(featureA.mountainPassWeight-featureB.mountainPassWeight)<1.0e-12);
     const auto alternateRidgeSeed=world::sampleLandformAt(
         1234.5,-6789.0,48.0,seed+1U);
     assert(std::abs(featureA.ridgeWeight-alternateRidgeSeed.ridgeWeight)>1.0e-5||
@@ -279,6 +287,10 @@ int main() {
                     ridgeAfterBoundary.ridgeWeight)<0.002);
     assert(std::abs(ridgeBeforeBoundary.height-
                     ridgeAfterBoundary.height)<0.02);
+    assert(std::abs(ridgeBeforeBoundary.valleyCorridorWeight-
+                    ridgeAfterBoundary.valleyCorridorWeight)<0.002);
+    assert(std::abs(ridgeBeforeBoundary.mountainPassWeight-
+                    ridgeAfterBoundary.mountainPassWeight)<0.002);
     assert(featureA.landform==featureB.landform);
 
     const auto biomeA=world::biomeAtWorldPosition(400,-700,seed);
