@@ -55,6 +55,7 @@ struct LandformSample {
     double riverMask{};
     double lakeBasinWeight{};
     double lakeMask{};
+    double lakeRimWeight{};
     double lakeOutletWeight{};
     double lakeFillLevel{};
     double lakeOutletFillLevel{};
