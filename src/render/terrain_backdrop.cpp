@@ -335,16 +335,24 @@ void appendWaterFlowEffects(
         landform, hasProjection ? &projection : nullptr);
 
     float waterMask = static_cast<float>(std::max(landform.riverMask, landform.lakeMask));
-    // Do not draw water over the current road corridor. Crossings become
-    // explicit bridge structures in a later road/world-integration pass.
+    float bankMask = static_cast<float>(std::max(
+        landform.riverBankWeight,landform.lakeRimWeight));
+    float riverFlow = static_cast<float>(landform.riverMask);
+    // Do not draw water or wet banks over the current road corridor. Crossings
+    // remain reserved for the later road/bridge integration pass.
     if (hasProjection &&
         std::abs(projection.lateralOffset) <= projection.roadHalfWidth + 14.0) {
         waterMask = 0.0F;
+        bankMask = 0.0F;
+        riverFlow = 0.0F;
     }
 
     const float u = static_cast<float>(worldX / world::kTerrainNoiseWorldRepeat);
     const float v = static_cast<float>(worldZ / world::kTerrainNoiseWorldRepeat);
     const auto& palette = world::biomeDefinition(landform.biome).palette;
+    const glm::vec3 groundPosition(
+        static_cast<float>(worldX),static_cast<float>(height+0.018),
+        static_cast<float>(worldZ));
 
     return {
         {
@@ -356,9 +364,13 @@ void appendWaterFlowEffects(
         {
             {static_cast<float>(worldX), static_cast<float>(landform.waterSurfaceHeight),
              static_cast<float>(worldZ)},
+            groundPosition,
             {u, v},
             waterColor(landform.biome),
-            waterMask
+            wetBankColor(landform.biome),
+            waterMask,
+            bankMask,
+            riverFlow
         },
         landform.biome,
         atmosphereFade,
