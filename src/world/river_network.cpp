@@ -192,7 +192,7 @@ ConnectedRiverSample sampleConnectedRiverNetwork(
                spillElevation>start.elevation+0.025) {
                 const auto basinHash=cellHash(
                     start.x,start.z,seed^0xb492b66fU);
-                if(unitHash(basinHash^0x6c44198cU)>0.18)continue;
+                if(unitHash(basinHash^0x6c44198cU)>0.35)continue;
                 const double radius=220.0+
                     unitHash(basinHash^0x2f6e2b1U)*80.0;
                 const double centreDistance=std::hypot(
