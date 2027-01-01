@@ -50,6 +50,8 @@ struct LandformSample {
     // Connected drainage basin influence and the softer river-bank shoulder.
     double watershedWeight{};
     double riverBankWeight{};
+    double riverSourceWeight{};
+    double riverOutletWeight{};
     double riverMask{};
     double lakeMask{};
     BiomeId biome{BiomeId::Desert};

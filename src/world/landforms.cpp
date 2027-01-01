@@ -1,6 +1,7 @@
 #include "world/landforms.hpp"
 
 #include "world/noise.hpp"
+#include "world/river_network.hpp"
 
 #include <algorithm>
 #include <array>
@@ -354,30 +355,22 @@ LandformSample sampleLandformAt(
     const double moisture=sampleFractalNoise2D(
         worldX*0.00049,worldZ*0.00049,seed^0x68bc21ebU,3);
     const double riverClimate=smoothstep(-0.48,0.24,moisture);
-    // Build a lightweight watershed hierarchy from two independent,
-    // domain-warped drainage fields. The primary field supplies trunk rivers;
-    // the secondary field supplies narrower tributaries which preferentially
-    // join the existing valley corridors. This is a deterministic flow-network
-    // approximation, not a per-frame particle or erosion simulation.
-    const double tributaryField=sampleFractalNoise2D(
-        x*0.00071+z*0.00019,z*0.00063-x*0.00015,
-        seed^0x3f84d5b5U,3);
-    const double trunkChannel=1.0-smoothstep(
-        0.007,0.042,std::abs(drainage));
-    const double tributaryChannel=1.0-smoothstep(
-        0.006,0.031,std::abs(tributaryField));
+
+    // The river graph is a seeded directed drainage network. Each node flows
+    // to its lowest neighbouring terrain-potential node; tributaries therefore
+    // share exact endpoints and every path progresses toward a local outlet.
+    // The graph is evaluated in absolute coordinates, so streamed terrain
+    // patches reproduce the same channels without storing a world-sized map.
+    const ConnectedRiverSample riverNetwork=
+        sampleConnectedRiverNetwork(worldX,worldZ,seed);
     const double watershedWeight=std::clamp(
-        std::max(valleyWeight*0.72,
-            (1.0-smoothstep(0.12,0.38,std::abs(drainage)))*0.48),
-        0.0,1.0);
+        riverNetwork.watershedWeight*(0.45+riverClimate*0.55),0.0,1.0);
     const double riverMask=std::clamp(
-        std::max(trunkChannel*0.78,
-            tributaryChannel*(0.18+valleyWeight*0.46))*
-            riverClimate*(0.30+watershedWeight*0.70),0.0,1.0);
+        riverNetwork.channelWeight*riverClimate,0.0,1.0);
     const double riverBankWeight=std::clamp(
-        smoothstep(0.018,0.045,std::abs(drainage))*
-        (1.0-smoothstep(0.075,0.15,std::abs(drainage)))*
-        riverClimate*(0.25+watershedWeight*0.75),0.0,1.0);
+        riverNetwork.bankWeight*riverClimate,0.0,1.0);
+    const double riverSourceWeight=riverNetwork.sourceWeight*riverClimate;
+    const double riverOutletWeight=riverNetwork.outletWeight*riverClimate;
 
     // Lakes occupy broad lowland basins. Their water surface is derived from
     // the final carved terrain height below, so the water cannot be buried by
@@ -470,7 +463,7 @@ LandformSample sampleLandformAt(
         mountainPassWeight,valleyWeight,plateauWeight,plateauRimWeight,
         mesaWeight,mesaRimWeight,mesaBenchWeight,
         canyonWeight,cliffWeight,watershedWeight,riverBankWeight,
-        riverMask,lakeMask,biome,kind
+        riverSourceWeight,riverOutletWeight,riverMask,lakeMask,biome,kind
     };
 }
 
