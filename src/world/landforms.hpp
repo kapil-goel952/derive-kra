@@ -27,7 +27,10 @@ struct LandformSample {
     double lowlandWeight{};
     double waterSurfaceHeight{};
     double mountainWeight{};
-    double valleyWeight{};
+    // Connected mountain crest network and its wider, lower foothill apron.
+    double ridgeWeight{};
+    double foothillWeight{};
+    double valleyWeight;
     double plateauWeight{};
     double riverMask{};
     double lakeMask{};
