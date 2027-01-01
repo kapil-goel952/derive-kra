@@ -15,7 +15,8 @@ enum class LandformKind : std::uint8_t {
     Valley,
     Plateau,
     Dunes,
-    Basin
+    Basin,
+    MountainPass
 };
 
 struct LandformSample {
@@ -30,7 +31,10 @@ struct LandformSample {
     // Connected mountain crest network and its wider, lower foothill apron.
     double ridgeWeight{};
     double foothillWeight{};
-    double valleyWeight;
+    // Connected low corridors and the narrow saddles where they cross ridges.
+    double valleyCorridorWeight{};
+    double mountainPassWeight{};
+    double valleyWeight{};
     double plateauWeight{};
     double riverMask{};
     double lakeMask{};
